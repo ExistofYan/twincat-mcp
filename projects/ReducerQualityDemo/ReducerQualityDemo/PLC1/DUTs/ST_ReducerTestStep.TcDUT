@@ -1,0 +1,24 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="ST_ReducerTestStep" Id="{0669c2b5-eacb-5050-877a-2019bcaec8fd}">
+    <Declaration><![CDATA[TYPE ST_ReducerTestStep :
+STRUCT
+    CaseNo       : INT;
+    UseB         : BOOL;     // 用第二个实例，检查实例之间互不影响
+    NewSample    : BOOL;
+    ResetStats   : BOOL;
+    Cycles       : INT;      // 输入保持几个周期后检查
+    Sample       : ST_ReducerSample;
+    Status       : E_QualityResult;
+    Reason       : E_QualityReason;
+    Ratio        : LREAL;
+    RatioValid   : BOOL;
+    PassCount    : UDINT;
+    FailCount    : UDINT;
+    InvalidCount : UDINT;
+    IgnoredCount : UDINT;
+END_STRUCT
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

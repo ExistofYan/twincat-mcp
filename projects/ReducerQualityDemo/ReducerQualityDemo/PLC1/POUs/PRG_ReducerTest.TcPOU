@@ -1,0 +1,100 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="PRG_ReducerTest" Id="{8efddf99-1f8e-55b0-99bd-74ef5c64b981}" SpecialFunc="None">
+    <Declaration><![CDATA[// 在 PLC 中执行 10 个冻结用例。默认不运行，由工程师在测试运行时把 GVL_Reducer.bTestRun 置 TRUE。
+PROGRAM PRG_ReducerTest
+VAR CONSTANT
+    cSteps : INT := 34;
+END_VAR
+VAR
+    fbA         : FB_ReducerQuality;
+    fbB         : FB_ReducerQuality;
+    nStep       : INT := 1;
+    nCycle      : INT;
+    bOk         : BOOL;
+    bDone       : BOOL;                      // 全部执行完
+    bAllPassed  : BOOL;                      // 10 个用例全部通过
+    nFailedStep : INT;                       // 第一个失败的步骤，0 表示没有
+    aCaseFailed : ARRAY[1..10] OF BOOL;      // 哪个用例失败
+    aSteps      : ARRAY[1..34] OF ST_ReducerTestStep := [
+        (CaseNo := 1, UseB := FALSE, NewSample := FALSE, ResetStats := TRUE, Cycles := 1, Sample := (SampleId := 0, Valid := FALSE, InputRpm := 0.0, OutputRpm := 0.0), Status := E_QualityResult.NoResult, Reason := E_QualityReason.ResetDone, Ratio := 0.0, RatioValid := FALSE, PassCount := 0, FailCount := 0, InvalidCount := 0, IgnoredCount := 0),
+        (CaseNo := 1, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 0, Valid := FALSE, InputRpm := 0.0, OutputRpm := 0.0), Status := E_QualityResult.NoResult, Reason := E_QualityReason.ResetDone, Ratio := 0.0, RatioValid := FALSE, PassCount := 0, FailCount := 0, InvalidCount := 0, IgnoredCount := 0),
+        (CaseNo := 2, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 5, Sample := (SampleId := 1, Valid := TRUE, InputRpm := 1000.0, OutputRpm := 10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.InRange, Ratio := 100.0, RatioValid := TRUE, PassCount := 1, FailCount := 0, InvalidCount := 0, IgnoredCount := 0),
+        (CaseNo := 2, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 1, Valid := TRUE, InputRpm := 1000.0, OutputRpm := 10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.InRange, Ratio := 100.0, RatioValid := TRUE, PassCount := 1, FailCount := 0, InvalidCount := 0, IgnoredCount := 0),
+        (CaseNo := 3, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 1, Valid := TRUE, InputRpm := 500.0, OutputRpm := 10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.IdRepeated, Ratio := 100.0, RatioValid := TRUE, PassCount := 1, FailCount := 0, InvalidCount := 0, IgnoredCount := 1),
+        (CaseNo := 3, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 1, Valid := TRUE, InputRpm := 500.0, OutputRpm := 10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.IdRepeated, Ratio := 100.0, RatioValid := TRUE, PassCount := 1, FailCount := 0, InvalidCount := 0, IgnoredCount := 1),
+        (CaseNo := 4, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 2, Valid := TRUE, InputRpm := 990.0, OutputRpm := 10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.InRange, Ratio := 99.0, RatioValid := TRUE, PassCount := 2, FailCount := 0, InvalidCount := 0, IgnoredCount := 1),
+        (CaseNo := 4, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 2, Valid := TRUE, InputRpm := 990.0, OutputRpm := 10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.InRange, Ratio := 99.0, RatioValid := TRUE, PassCount := 2, FailCount := 0, InvalidCount := 0, IgnoredCount := 1),
+        (CaseNo := 4, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 3, Valid := TRUE, InputRpm := 1010.0, OutputRpm := 10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.InRange, Ratio := 101.0, RatioValid := TRUE, PassCount := 3, FailCount := 0, InvalidCount := 0, IgnoredCount := 1),
+        (CaseNo := 4, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 3, Valid := TRUE, InputRpm := 1010.0, OutputRpm := 10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.InRange, Ratio := 101.0, RatioValid := TRUE, PassCount := 3, FailCount := 0, InvalidCount := 0, IgnoredCount := 1),
+        (CaseNo := 5, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 4, Valid := TRUE, InputRpm := 989.0, OutputRpm := 10.0), Status := E_QualityResult.Fail, Reason := E_QualityReason.OutOfRange, Ratio := 98.9, RatioValid := TRUE, PassCount := 3, FailCount := 1, InvalidCount := 0, IgnoredCount := 1),
+        (CaseNo := 5, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 4, Valid := TRUE, InputRpm := 989.0, OutputRpm := 10.0), Status := E_QualityResult.Fail, Reason := E_QualityReason.OutOfRange, Ratio := 98.9, RatioValid := TRUE, PassCount := 3, FailCount := 1, InvalidCount := 0, IgnoredCount := 1),
+        (CaseNo := 5, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 5, Valid := TRUE, InputRpm := 1011.0, OutputRpm := 10.0), Status := E_QualityResult.Fail, Reason := E_QualityReason.OutOfRange, Ratio := 101.1, RatioValid := TRUE, PassCount := 3, FailCount := 2, InvalidCount := 0, IgnoredCount := 1),
+        (CaseNo := 5, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 5, Valid := TRUE, InputRpm := 1011.0, OutputRpm := 10.0), Status := E_QualityResult.Fail, Reason := E_QualityReason.OutOfRange, Ratio := 101.1, RatioValid := TRUE, PassCount := 3, FailCount := 2, InvalidCount := 0, IgnoredCount := 1),
+        (CaseNo := 6, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 6, Valid := TRUE, InputRpm := 1000.0, OutputRpm := 0.0), Status := E_QualityResult.Invalid, Reason := E_QualityReason.OutputTooSmall, Ratio := 0.0, RatioValid := FALSE, PassCount := 3, FailCount := 2, InvalidCount := 1, IgnoredCount := 1),
+        (CaseNo := 6, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 6, Valid := TRUE, InputRpm := 1000.0, OutputRpm := 0.0), Status := E_QualityResult.Invalid, Reason := E_QualityReason.OutputTooSmall, Ratio := 0.0, RatioValid := FALSE, PassCount := 3, FailCount := 2, InvalidCount := 1, IgnoredCount := 1),
+        (CaseNo := 6, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 7, Valid := TRUE, InputRpm := 1000.0, OutputRpm := 0.005), Status := E_QualityResult.Invalid, Reason := E_QualityReason.OutputTooSmall, Ratio := 0.0, RatioValid := FALSE, PassCount := 3, FailCount := 2, InvalidCount := 2, IgnoredCount := 1),
+        (CaseNo := 6, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 7, Valid := TRUE, InputRpm := 1000.0, OutputRpm := 0.005), Status := E_QualityResult.Invalid, Reason := E_QualityReason.OutputTooSmall, Ratio := 0.0, RatioValid := FALSE, PassCount := 3, FailCount := 2, InvalidCount := 2, IgnoredCount := 1),
+        (CaseNo := 7, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 8, Valid := FALSE, InputRpm := 1000.0, OutputRpm := 10.0), Status := E_QualityResult.Invalid, Reason := E_QualityReason.FlagInvalid, Ratio := 0.0, RatioValid := FALSE, PassCount := 3, FailCount := 2, InvalidCount := 3, IgnoredCount := 1),
+        (CaseNo := 7, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 8, Valid := FALSE, InputRpm := 1000.0, OutputRpm := 10.0), Status := E_QualityResult.Invalid, Reason := E_QualityReason.FlagInvalid, Ratio := 0.0, RatioValid := FALSE, PassCount := 3, FailCount := 2, InvalidCount := 3, IgnoredCount := 1),
+        (CaseNo := 8, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 9, Valid := TRUE, InputRpm := 1000.0, OutputRpm := -10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.InRange, Ratio := 100.0, RatioValid := TRUE, PassCount := 4, FailCount := 2, InvalidCount := 3, IgnoredCount := 1),
+        (CaseNo := 8, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 9, Valid := TRUE, InputRpm := 1000.0, OutputRpm := -10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.InRange, Ratio := 100.0, RatioValid := TRUE, PassCount := 4, FailCount := 2, InvalidCount := 3, IgnoredCount := 1),
+        (CaseNo := 9, UseB := FALSE, NewSample := TRUE, ResetStats := TRUE, Cycles := 1, Sample := (SampleId := 10, Valid := TRUE, InputRpm := 1000.0, OutputRpm := 10.0), Status := E_QualityResult.NoResult, Reason := E_QualityReason.ResetDone, Ratio := 0.0, RatioValid := FALSE, PassCount := 0, FailCount := 0, InvalidCount := 0, IgnoredCount := 0),
+        (CaseNo := 9, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 10, Valid := TRUE, InputRpm := 1000.0, OutputRpm := 10.0), Status := E_QualityResult.NoResult, Reason := E_QualityReason.ResetDone, Ratio := 0.0, RatioValid := FALSE, PassCount := 0, FailCount := 0, InvalidCount := 0, IgnoredCount := 0),
+        (CaseNo := 9, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 10, Valid := TRUE, InputRpm := 1000.0, OutputRpm := 10.0), Status := E_QualityResult.NoResult, Reason := E_QualityReason.ResetDone, Ratio := 0.0, RatioValid := FALSE, PassCount := 0, FailCount := 0, InvalidCount := 0, IgnoredCount := 0),
+        (CaseNo := 9, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 10, Valid := TRUE, InputRpm := 1000.0, OutputRpm := 10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.InRange, Ratio := 100.0, RatioValid := TRUE, PassCount := 1, FailCount := 0, InvalidCount := 0, IgnoredCount := 0),
+        (CaseNo := 9, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 10, Valid := TRUE, InputRpm := 1000.0, OutputRpm := 10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.InRange, Ratio := 100.0, RatioValid := TRUE, PassCount := 1, FailCount := 0, InvalidCount := 0, IgnoredCount := 0),
+        (CaseNo := 10, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 11, Valid := TRUE, InputRpm := 1.0, OutputRpm := 0.01), Status := E_QualityResult.Pass, Reason := E_QualityReason.InRange, Ratio := 100.0, RatioValid := TRUE, PassCount := 2, FailCount := 0, InvalidCount := 0, IgnoredCount := 0),
+        (CaseNo := 10, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 11, Valid := TRUE, InputRpm := 1.0, OutputRpm := 0.01), Status := E_QualityResult.Pass, Reason := E_QualityReason.InRange, Ratio := 100.0, RatioValid := TRUE, PassCount := 2, FailCount := 0, InvalidCount := 0, IgnoredCount := 0),
+        (CaseNo := 10, UseB := FALSE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 5, Valid := TRUE, InputRpm := 1000.0, OutputRpm := 10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.IdBackward, Ratio := 100.0, RatioValid := TRUE, PassCount := 2, FailCount := 0, InvalidCount := 0, IgnoredCount := 1),
+        (CaseNo := 10, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 5, Valid := TRUE, InputRpm := 1000.0, OutputRpm := 10.0), Status := E_QualityResult.Pass, Reason := E_QualityReason.IdBackward, Ratio := 100.0, RatioValid := TRUE, PassCount := 2, FailCount := 0, InvalidCount := 0, IgnoredCount := 1),
+        (CaseNo := 10, UseB := TRUE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 0, Valid := FALSE, InputRpm := 0.0, OutputRpm := 0.0), Status := E_QualityResult.NoResult, Reason := E_QualityReason.NoReason, Ratio := 0.0, RatioValid := FALSE, PassCount := 0, FailCount := 0, InvalidCount := 0, IgnoredCount := 0),
+        (CaseNo := 10, UseB := TRUE, NewSample := TRUE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 1, Valid := TRUE, InputRpm := 989.0, OutputRpm := 10.0), Status := E_QualityResult.Fail, Reason := E_QualityReason.OutOfRange, Ratio := 98.9, RatioValid := TRUE, PassCount := 0, FailCount := 1, InvalidCount := 0, IgnoredCount := 0),
+        (CaseNo := 10, UseB := FALSE, NewSample := FALSE, ResetStats := FALSE, Cycles := 1, Sample := (SampleId := 11, Valid := TRUE, InputRpm := 1.0, OutputRpm := 0.01), Status := E_QualityResult.Pass, Reason := E_QualityReason.IdBackward, Ratio := 100.0, RatioValid := TRUE, PassCount := 2, FailCount := 0, InvalidCount := 0, IgnoredCount := 1)];
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF NOT GVL_Reducer.bTestRun OR bDone THEN
+    RETURN;
+END_IF
+
+IF aSteps[nStep].UseB THEN
+    fbB(NewSample := aSteps[nStep].NewSample, SampleId := aSteps[nStep].Sample.SampleId, Valid := aSteps[nStep].Sample.Valid,
+        InputRpm := aSteps[nStep].Sample.InputRpm, OutputRpm := aSteps[nStep].Sample.OutputRpm, ResetStats := aSteps[nStep].ResetStats);
+ELSE
+    fbA(NewSample := aSteps[nStep].NewSample, SampleId := aSteps[nStep].Sample.SampleId, Valid := aSteps[nStep].Sample.Valid,
+        InputRpm := aSteps[nStep].Sample.InputRpm, OutputRpm := aSteps[nStep].Sample.OutputRpm, ResetStats := aSteps[nStep].ResetStats);
+END_IF
+nCycle := nCycle + 1;
+IF nCycle < aSteps[nStep].Cycles THEN
+    RETURN;
+END_IF
+nCycle := 0;
+
+IF aSteps[nStep].UseB THEN
+    bOk := fbB.Status = aSteps[nStep].Status AND fbB.Reason = aSteps[nStep].Reason AND fbB.RatioValid = aSteps[nStep].RatioValid
+        AND ABS(fbB.LastRatio - aSteps[nStep].Ratio) < 0.000001 AND fbB.Stats.PassCount = aSteps[nStep].PassCount
+        AND fbB.Stats.FailCount = aSteps[nStep].FailCount AND fbB.Stats.InvalidCount = aSteps[nStep].InvalidCount
+        AND fbB.Stats.IgnoredCount = aSteps[nStep].IgnoredCount;
+ELSE
+    bOk := fbA.Status = aSteps[nStep].Status AND fbA.Reason = aSteps[nStep].Reason AND fbA.RatioValid = aSteps[nStep].RatioValid
+        AND ABS(fbA.LastRatio - aSteps[nStep].Ratio) < 0.000001 AND fbA.Stats.PassCount = aSteps[nStep].PassCount
+        AND fbA.Stats.FailCount = aSteps[nStep].FailCount AND fbA.Stats.InvalidCount = aSteps[nStep].InvalidCount
+        AND fbA.Stats.IgnoredCount = aSteps[nStep].IgnoredCount;
+END_IF
+IF NOT bOk THEN
+    aCaseFailed[aSteps[nStep].CaseNo] := TRUE;
+    IF nFailedStep = 0 THEN
+        nFailedStep := nStep;
+    END_IF
+END_IF
+
+IF nStep >= cSteps THEN
+    bDone := TRUE;
+    bAllPassed := nFailedStep = 0;
+ELSE
+    nStep := nStep + 1;
+END_IF]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

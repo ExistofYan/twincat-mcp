@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="F_Clamp" Id="{D8F6DFBB-CCCC-45D6-27E8-00000000000C}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION F_Clamp : LREAL
+VAR_INPUT
+    fIn  : LREAL;
+    fMin : LREAL;
+    fMax : LREAL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[F_Clamp := MIN(MAX(fIn, fMin), fMax);]]></ST>
+    </Implementation>
+    <LineIds Name="F_Clamp">
+      <LineId Id="3" Count="0" />
+    </LineIds>
+  </POU>
+</TcPlcObject>

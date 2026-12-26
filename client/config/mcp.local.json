@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "twincat": {
+      "type": "streamable_http",
+      "url": "http://127.0.0.1:8001/mcp",
+      "oauth": false,
+      "timeout": 300000,
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}

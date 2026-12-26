@@ -1,0 +1,666 @@
+{
+ "fb": "FB_JointSample",
+ "cycle_ms": 10,
+ "note": "冻结的逻辑用例。全部是虚拟输入；阈值和周期数是测试示例，不是产品保护值。",
+ "cases": [
+  {
+   "id": "01",
+   "title": "连续样本：每个上升沿只算一次",
+   "steps": [
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 1,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 48.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 5,
+     "expect": {
+      "Quality": "Good",
+      "GoodCount": 1
+     }
+    },
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 2,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 48.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "Quality": "Good",
+      "GoodCount": 2,
+      "LostCount": 0,
+      "BadCount": 0,
+      "Accepted.SampleId": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "02",
+   "title": "缺少编号：计入缺失",
+   "steps": [
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 1,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 48.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 5,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 48.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "Quality": "Gap",
+      "LostCount": 3,
+      "GoodCount": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "03",
+   "title": "重复和倒退：不采用",
+   "steps": [
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 3,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 48.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 3,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 80.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "Quality": "Repeated",
+      "BadCount": 1,
+      "Accepted.BusVoltage": 48.0
+     }
+    },
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 2,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 48.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "Quality": "Repeated",
+      "BadCount": 2,
+      "GoodCount": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "04",
+   "title": "无效样本：数值不采用，不当作 0",
+   "steps": [
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 1,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 50.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 2,
+      "Sample.Valid": false,
+      "Sample.BusVoltage": 0.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "Quality": "Invalid",
+      "Accepted.BusVoltage": 50.0,
+      "Accepted.SampleId": 1,
+      "GoodCount": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "05",
+   "title": "过期：满 5 个周期才标记，新样本后恢复",
+   "steps": [
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 1,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 48.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "Quality": "Good"
+     }
+    },
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 4,
+     "expect": {
+      "Quality": "Good"
+     }
+    },
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Quality": "Stale"
+     }
+    },
+    {
+     "set": {
+      "Sample.SampleId": 2,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 48.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "Quality": "Good"
+     }
+    }
+   ]
+  },
+  {
+   "id": "06",
+   "title": "阈值边界：低于不触发，等于触发，高于触发",
+   "steps": [
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 1,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 99.9,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "ResultReady": false,
+      "Event.EventId": 0
+     }
+    },
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 2,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 100.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "ResultReady": true,
+      "Event.EventId": 1,
+      "Event.Sample.SampleId": 2
+     }
+    },
+    {
+     "set": {
+      "NewSample": false,
+      "ResultAck": true
+     },
+     "cycles": 1,
+     "expect": {
+      "ResultReady": false
+     }
+    },
+    {
+     "set": {
+      "NewSample": false,
+      "ResultAck": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 3,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 100.1,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "ResultReady": true,
+      "Event.EventId": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "07",
+   "title": "100 V 设置下读数 93 V：不触发",
+   "steps": [
+    {
+     "set": {
+      "NewSample": false,
+      "OverVoltage": 100.0
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 1,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 93.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "ResultReady": false,
+      "Quality": "Good"
+     }
+    }
+   ]
+  },
+  {
+   "id": "08",
+   "title": "80 V 设置下读数 82.5 V：触发，快照记下当时的阈值",
+   "steps": [
+    {
+     "set": {
+      "NewSample": false,
+      "OverVoltage": 80.0
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 1,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 82.5,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "ResultReady": true,
+      "Event.Limit": 80.0,
+      "Event.Sample.BusVoltage": 82.5
+     }
+    }
+   ]
+  },
+  {
+   "id": "09",
+   "title": "快照不被后来的样本覆盖，并记录漏掉的次数",
+   "steps": [
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 1,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 101.0,
+      "Sample.Speed": 900.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 2,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 105.0,
+      "Sample.Speed": 0.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "Event.EventId": 1,
+      "Event.Sample.BusVoltage": 101.0,
+      "Event.Sample.Speed": 900.0,
+      "MissedEvent": 1,
+      "Accepted.BusVoltage": 105.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "10",
+   "title": "交接：确认信号没有放下之前不接受下一条",
+   "steps": [
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 1,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 101.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "NewSample": false,
+      "ResultAck": true
+     },
+     "cycles": 1,
+     "expect": {
+      "ResultReady": false
+     }
+    },
+    {
+     "set": {
+      "Sample.SampleId": 2,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 102.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true,
+      "ResultAck": true
+     },
+     "cycles": 1,
+     "expect": {
+      "ResultReady": false,
+      "MissedEvent": 1,
+      "Event.EventId": 1
+     }
+    },
+    {
+     "set": {
+      "NewSample": false,
+      "ResultAck": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 3,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 103.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "ResultReady": true,
+      "Event.EventId": 2,
+      "Event.Sample.SampleId": 3
+     }
+    }
+   ]
+  },
+  {
+   "id": "11",
+   "title": "上电时已经为高：不算新样本",
+   "steps": [
+    {
+     "set": {
+      "Sample.SampleId": 1,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 48.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 3,
+     "expect": {
+      "Quality": "NoData",
+      "GoodCount": 0
+     }
+    },
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 1,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 48.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "Quality": "Good",
+      "GoodCount": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "12",
+   "title": "复位清零，复位时的样本不采用",
+   "steps": [
+    {
+     "set": {
+      "NewSample": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 1,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 101.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 2,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 101.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true,
+      "Reset": true
+     },
+     "cycles": 1,
+     "expect": {
+      "Quality": "NoData",
+      "GoodCount": 0,
+      "ResultReady": false,
+      "Event.EventId": 0
+     }
+    },
+    {
+     "set": {
+      "NewSample": false,
+      "Reset": false
+     },
+     "cycles": 1,
+     "expect": {}
+    },
+    {
+     "set": {
+      "Sample.SampleId": 1,
+      "Sample.Valid": true,
+      "Sample.BusVoltage": 48.0,
+      "Sample.Speed": 1000.0,
+      "Sample.CurrentPermille": 100.0,
+      "NewSample": true
+     },
+     "cycles": 1,
+     "expect": {
+      "Quality": "Good",
+      "GoodCount": 1,
+      "LostCount": 0
+     }
+    }
+   ]
+  }
+ ]
+}

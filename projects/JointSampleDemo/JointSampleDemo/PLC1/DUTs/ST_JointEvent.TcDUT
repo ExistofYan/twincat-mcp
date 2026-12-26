@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="ST_JointEvent" Id="{d1ef2942-4a84-5324-bc33-f6e51338eb38}">
+    <Declaration><![CDATA[TYPE ST_JointEvent :
+STRUCT
+    EventId : UDINT;             // 事件序号，从 1 开始
+    Limit   : LREAL;             // 触发时使用的阈值，V
+    Sample  : ST_JointSample;    // 触发那一刻的完整样本
+END_STRUCT
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

@@ -1,0 +1,21 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="MAIN" Id="{af5b2886-953b-590b-8a1e-a88be6cb53e2}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM MAIN
+VAR
+    fbQuality : FB_ReducerQuality;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[fbQuality(
+    NewSample := GVL_Reducer.bNewSample,
+    SampleId := GVL_Reducer.stSample.SampleId,
+    Valid := GVL_Reducer.stSample.Valid,
+    InputRpm := GVL_Reducer.stSample.InputRpm,
+    OutputRpm := GVL_Reducer.stSample.OutputRpm,
+    ResetStats := GVL_Reducer.bReset);
+GVL_Reducer.eStatus := fbQuality.Status;
+GVL_Reducer.fRatio := fbQuality.LastRatio;]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

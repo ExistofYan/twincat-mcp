@@ -1,0 +1,21 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="E_QualityReason" Id="{5ad9a133-42b4-5df2-a816-a43559fb56e8}">
+    <Declaration><![CDATA[{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE E_QualityReason :
+(
+    NoReason       := 0,    // 没有样本
+    InRange        := 1,    // 速比在允许范围内
+    OutOfRange     := 2,    // 速比超出允许范围
+    FlagInvalid    := 3,    // 上游标记 Valid = FALSE
+    OutputTooSmall := 4,    // 输出转速绝对值小于下限
+    IdRepeated     := 5,    // 编号重复，忽略
+    IdBackward     := 6,    // 编号倒退，忽略
+    IdNotPositive  := 7,    // 编号不是正整数，忽略
+    ResetDone      := 8     // 刚执行复位
+) INT;
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

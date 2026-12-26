@@ -1,0 +1,20 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="MAIN" Id="{cdd51443-632e-5e62-acb9-b45184db6dd7}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM MAIN
+VAR
+    fbJoint : FB_JointSample;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[fbJoint(
+    NewSample := GVL_Joint.bNewSample,
+    Sample := GVL_Joint.stSample,
+    OverVoltage := GVL_Joint.fLimit,
+    ResultAck := GVL_Joint.bAck,
+    Reset := GVL_Joint.bReset);
+GVL_Joint.stEvent := fbJoint.Event;
+GVL_Joint.bReady := fbJoint.ResultReady;]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

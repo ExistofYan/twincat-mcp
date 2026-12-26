@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.build_venv/
+build/
+dist/
+*.exe
+*.log
+output/
+workspace/*
+!workspace/README.txt

@@ -1,0 +1,2395 @@
+{
+"note": "Default members of PLC visualization elements as TwinCAT 3.1.4024.x writes them. See docs/第三方说明.md.",
+"sources": [
+"Beckhoff-JP/GearDemo (MIT, 3.1.4024.12)",
+"Beckhoff-JP/MachineAlarmManagement (MIT, 3.1.4024.15)",
+"Beckhoff-JP/TE1111SimulationSample (BSD, 3.1.4024.12)",
+"Beckhoff-USA-Community/SPT_Samples (MIT, 3.1.4024.13)",
+"RodrigoSoares256/TwinCAT-Projects (MIT, 3.1.4024.12)",
+"VisualPLC/BlocklyPLC (MIT, 3.1.4024.12)",
+"damianjurkiewicz/BB8-Seedra-4024 (MIT, 3.1.4024.15)",
+"frdedynamics/tc-kuka-agilus (MIT, 3.1.4024.12)",
+"llambitintegration/tcpServos (MIT, 3.1.4024.12)",
+"tomookay/TOAST (MIT, 3.1.4024.11)",
+"tomookay/TOAST (MIT, 3.1.4024.12)",
+"weingrill/RoboTel (MIT, 3.1.4024.9)"
+],
+"types": {
+"ArrayBound": "{ef0fabca-c7d4-4f23-8350-10fa7b208ac1}",
+"ArrayList": "System.Collections.ArrayList",
+"BackgroundSettings": "{1038f12c-dd4b-4f96-87a3-a350fe8f3552}",
+"BasicTypeNode": "{f7e1e748-ea0f-4fcb-b563-94837ee17e8d}",
+"Boolean": "System.Boolean",
+"Byte": "System.Byte",
+"CaseInsensitiveHashtable": "{02a85e84-ef2d-46fc-93f2-acb0bbff3eda}",
+"CaseInsensitiveHashtable#gen": "{7df88604-7ac5-4e36-91c4-55e4fdad3e68}",
+"ChangeLanguageInputAction": "{0b465b1a-56f7-4156-af53-ee076758cd13}",
+"ChangeVisuInputAction": "{b4c3a27b-74e5-4a67-bfa9-12f8c8cda31f}",
+"ChangeVisuType": "{a418300c-fdec-47d4-86a4-53b5a5f941fa}",
+"CompilerMessage": "{bc2be951-49f6-4f0f-b731-e31e36606f1e}",
+"ComplexInput": "{1de566f6-72a7-494c-9353-9a418172c96e}",
+"ConstantWithOptionalExpression": "{be74fbbc-f60e-4118-88db-b2ee5169938e}",
+"DataVariableInformation": "{8fac7628-4f9d-401d-8713-d78d623fa87e}",
+"DialogPositionSetting": "{16f3f59a-37ad-4991-a1af-cc2926974e08}",
+"Double": "System.Double",
+"DynamicArrayNode": "{6c16f79c-dd98-4c29-b3ba-7042e3055542}",
+"EArrayType": "{ebaacb5d-5a32-412b-9087-31925070be93}",
+"FontDescription": "{896a5e54-96c3-433b-96d2-4f1442fef591}",
+"FontSizeObject": "{fe19822d-e88b-4f99-a013-64f8f2a23582}",
+"GeneratedLanguageModelEntriesData": "{703465dc-4679-4ff2-bcc3-c57d0a204da3}",
+"GenericFbDescription": "{40d6dd8d-dfd0-493a-8e29-c9a35e1e6539}",
+"GenericVisualElem": "{f86c2928-8614-4cca-824b-e819ac4d58c4}",
+"Guid": "System.Guid",
+"Hashtable": "System.Collections.Hashtable",
+"HotkeyConfiguration": "{6b108d46-58af-4e41-a3f4-174d8f160cc4}",
+"IInputAction": "{69265815-ba9d-4bec-bfcb-427fb9172844}",
+"InputBoxInputAction": "{e8e7e747-f76f-4dee-ab1c-b9637e41ac26}",
+"InputCloseDialogAction": "{5d84b30d-2b79-4065-9de4-596597fc09b4}",
+"InputOpenDialogAction": "{c01cd804-0a56-4714-ba1b-1040cfc48b6b}",
+"Int16": "System.Int16",
+"Int32": "System.Int32",
+"Int64": "System.Int64",
+"NamedStyleColor": "{fa491db2-51ff-4bc1-9cd0-ce8c94ff6216}",
+"NamedStyleFont": "{9e842eb2-1463-4af2-b605-4fbb17044f94}",
+"STSnippetInputAction": "{6302d3fe-6ea5-4c42-819a-a9734a133b3d}",
+"Single": "System.Single",
+"String": "System.String",
+"StructuredTypeNode": "{503c5b2e-e80e-4ee7-ae00-c5b93a62b1aa}",
+"TextDocument": "{f3878285-8e4f-490b-bb1b-9acbb7eb04db}",
+"TextLine": "{a5de0b0b-1cb5-4913-ac21-9d70293ec00d}",
+"TextListEnumerationInfo": "{dac349f5-1aa4-42ed-9997-bd76e930a734}",
+"ToggleVarInputAction": "{9dcc475d-e53e-4dd3-abd9-995bf52d466f}",
+"TypeClass": "{16f7aa24-038f-444e-9d81-b001bc091d35}",
+"TypeNodeAttributes2": "{c1464dbe-c10d-4717-be8f-63efe8638434}",
+"TypeNodeType": "{b12a9636-e818-4598-ae0d-fb6a2446102c}",
+"UInt16": "System.UInt16",
+"UInt32": "System.UInt32",
+"UInt64": "System.UInt64",
+"UserdefType": "{8499b87a-2b75-4c62-8657-e4aa9316c18b}",
+"VariableExpression": "{6708bd14-cddc-4e28-b69d-d3183b7c423e}",
+"VisualElemCollection": "{ef9d0b20-c96e-48db-b361-2ded4063150e}",
+"VisualElemList": "{f285c9a3-7019-446b-b98c-ccec3a0af8fa}",
+"VisualElemMember": "{c694e3a2-5c0b-4177-ab35-cb06bd5a6a02}",
+"VisualElemMemberCollection": "{a4b83bea-3742-489c-9fe8-d96d68dba7ab}",
+"VisualElemMemberList": "{17e26cd1-bb9b-47fe-a3d5-18fcd63b9c96}",
+"VisualFrameInfo": "{7fd6515d-f891-4717-b53f-b14197c6706c}",
+"VisualObject": "{f18bec89-9fef-401d-9953-2f11739a6808}",
+"VisualObjectSize": "{6ad3e88f-aee2-4766-a7ea-a8790037ef51}",
+"VisualObjectSizeManager": "{5f612b0e-b404-455f-8177-27864e9f5332}",
+"VisualProperty": "{477d844b-9b2a-407e-90a4-d36fd6dde2fc}",
+"VisualVisuSizeMode": "{34718b76-91f6-43de-8c65-b77e0b1ee621}",
+"VisualizationNode": "{f8db32ff-bdd5-49e9-9014-6d9a6dea5d8c}"
+},
+"elements": {
+"Rectangle": {
+"name": "Rectangle",
+"fb": "VisuFbElemSimple",
+"rect": true,
+"seen": 768,
+"centre": true,
+"members": [
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+494569607,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"BasicElement-Frame-Color\"</v></o></l>"
+],
+[
+2812299069,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-1</v><v n=\"CanonicalName\">\"BasicElement-Fill-Color\"</v></o></l>"
+],
+[
+135947015,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-65536</v><v n=\"CanonicalName\">\"BasicElement-Alarm-Frame-Color\"</v></o></l>"
+],
+[
+493260384,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-12337</v><v n=\"CanonicalName\">\"BasicElement-Alarm-Fill-Color\"</v></o></l>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+4134387352,
+"<v n=\"Value\">\"NONE\"</v>"
+],
+[
+1603690730,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+4253639993,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+2729990903,
+"<v n=\"Value\">0U</v>"
+],
+[
+1213979116,
+"<v n=\"Value\">0U</v>"
+],
+[
+3488306084,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+1999528970,
+"<v n=\"Value\">\"&lt;toggle/tap variable&gt;\"</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+3729828405,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleFont\"><o><v n=\"FontStyle\">0</v><v n=\"AdditionalFontStyle\" t=\"UInt16\">0</v><v n=\"ExplicitColor\">-16777216</v><v n=\"CanonicalName\">\"Font-Standard\"</v><v n=\"FontName\">\"Arial\"</v><v n=\"FontSize\">12</v><v n=\"ScriptIdentification\">0</v><v n=\"DoubleFontSize\" t=\"Double\">0</v><o n=\"NamedColor\" t=\"NamedStyleColor\"><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"Font-Default-Color\"</v></o></o></l>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+564465120,
+"<v n=\"Value\">\"VISU_ST_RECTANGLE\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+]
+],
+"trees": {}
+},
+"Line": {
+"name": "Line",
+"fb": "VisuFbElemLine",
+"rect": false,
+"seen": 13,
+"centre": true,
+"members": [
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+4134387352,
+"<v n=\"Value\">\"NONE\"</v>"
+],
+[
+1603690730,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+4253639993,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+2729990903,
+"<v n=\"Value\">0U</v>"
+],
+[
+1213979116,
+"<v n=\"Value\">0U</v>"
+],
+[
+3488306084,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+1999528970,
+"<v n=\"Value\">\"&lt;toggle/tap variable&gt;\"</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+3553112287,
+"<v n=\"Value\">0</v>"
+],
+[
+1051212449,
+null
+],
+[
+1357360684,
+"<v n=\"Value\">230</v>"
+],
+[
+669032122,
+"<v n=\"Value\">163</v>"
+],
+[
+1837598620,
+"<v n=\"Value\">286</v>"
+],
+[
+444643082,
+"<v n=\"Value\">640</v>"
+],
+[
+3729828405,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleFont\"><o><v n=\"FontStyle\">0</v><v n=\"AdditionalFontStyle\" t=\"UInt16\">0</v><v n=\"ExplicitColor\">-16777216</v><v n=\"CanonicalName\">\"Font-Standard\"</v><v n=\"FontName\">\"Arial\"</v><v n=\"FontSize\">12</v><v n=\"ScriptIdentification\">0</v><v n=\"DoubleFontSize\" t=\"Double\">0</v><o n=\"NamedColor\" t=\"NamedStyleColor\"><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"Font-Default-Color\"</v></o></o></l>"
+],
+[
+2341735680,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"BasicElement-Frame-Color\"</v></o></l>"
+],
+[
+438423234,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-65536</v><v n=\"CanonicalName\">\"BasicElement-Alarm-Frame-Color\"</v></o></l>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">true</v>"
+]
+],
+"trees": {
+"1051212449": "<o n=\"Value\" t=\"StructuredTypeNode\"><v n=\"StructuredTypeNodeIsAnimation\">false</v><l n=\"TypeNodeChildren\" t=\"ArrayList\"><o t=\"DynamicArrayNode\"><o n=\"DynamicArrayNodeCounterNode\" t=\"BasicTypeNode\"><v n=\"Flags\">0L</v><v n=\"BasicTypeNodeValue\" t=\"Int16\">2</v><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Int</v><v n=\"QualifiedName\">\"INT\"</v><v n=\"Name\">\"INT\"</v></o><v n=\"TypeNodeName\">\"iPointCount\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">1UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>Visible</v><v>False</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">9</v><v n=\"TypeNodeIdLong\">3905702663L</v><v n=\"LibraryId\">\"visuelembase, 3.5.13.40 (system)\"</v><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o><n n=\"DynamicArrayNodeFastAccess\" /><o n=\"ChildTemplate\" t=\"StructuredTypeNode\"><v n=\"StructuredTypeNodeIsAnimation\">false</v><l n=\"TypeNodeChildren\" t=\"ArrayList\" cet=\"BasicTypeNode\"><o><v n=\"Flags\">0L</v><n n=\"BasicTypeNodeValue\" /><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Int</v><v n=\"QualifiedName\">\"INT\"</v><v n=\"Name\">\"INT\"</v></o><v n=\"TypeNodeName\">\"iX\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>DescriptionUseFromParent</v><v /><v>DisplayTextId</v><v>TL_ElementProperties.XCoordinate</v><v>ieccodeconversion_generategetter</v><v /><v>ieccodeconversion_generatesetter</v><v /><v>''NORMAL__COMMENT</v><v> setter and getter for the single member: as we want to have access within the AP, we prefer single properties. See IVisuStructPoint2</v><v>PossibleRealCoordinates</v><v>rX</v></d><v n=\"ConvDone\">false</v></o><v n=\"TypeNodeId\" t=\"Int16\">2</v><v n=\"TypeNodeIdLong\">2727218658L</v><v n=\"LibraryId\">\"cmpvisuhandler, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.XCoordinate\"</v><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">true</v></o><o><v n=\"Flags\">0L</v><n n=\"BasicTypeNodeValue\" /><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Int</v><v n=\"QualifiedName\">\"INT\"</v><v n=\"Name\">\"INT\"</v></o><v n=\"TypeNodeName\">\"iY\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>DescriptionUseFromParent</v><v /><v>DisplayTextId</v><v>TL_ElementProperties.YCoordinate</v><v>ieccodeconversion_generategetter</v><v /><v>ieccodeconversion_generatesetter</v><v /><v>''NORMAL__COMMENT</v><v> setter and getter for the single member: as we want to have access within the AP, we prefer single properties. See IVisuStructPoint2</v><v>PossibleRealCoordinates</v><v>rY</v></d><v n=\"ConvDone\">false</v></o><v n=\"TypeNodeId\" t=\"Int16\">3</v><v n=\"TypeNodeIdLong\">3582541172L</v><v n=\"LibraryId\">\"cmpvisuhandler, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.YCoordinate\"</v><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">true</v></o></l><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuStructPoint\"</v><v n=\"Name\">\"VisuStructPoint\"</v></o><v n=\"TypeNodeName\">\"\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>ieccodeconversion_createarrayfactorymethod</v><v /><v>ieccodeconversion_createfactorymethod</v><v /><v>ieccodeconversion_creategenericsetter</v><v /><v>ieccodeconversion_generate_checksum</v><v /><v>ieccodeconversion_implementexistinginterface</v><v>_3S.CoDeSys.VisuGenerated.IVisuStructPoint;_3S.CoDeSys.VisuGenerated.IVisuStructPoint2</v><v>m4export_hide</v><v /><v>''NORMAL__COMMENT</v><v> This type is used also within the runtime system under the name RTS_Point, \n defined in SysGraphicBase.h\n Structure can be used also from end users (Polygon dynamic array)</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">1</v><v n=\"TypeNodeIdLong\">3005012099L</v><v n=\"LibraryId\">\"visuelembase, 3.5.13.40 (system)\"</v><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o><l n=\"TypeNodeChildren\" t=\"ArrayList\" cet=\"StructuredTypeNode\"><o><v n=\"StructuredTypeNodeIsAnimation\">false</v><l n=\"TypeNodeChildren\" t=\"ArrayList\" cet=\"BasicTypeNode\"><o><v n=\"Flags\">0L</v><n n=\"BasicTypeNodeValue\" /><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Int</v><v n=\"QualifiedName\">\"INT\"</v><v n=\"Name\">\"INT\"</v></o><v n=\"TypeNodeName\">\"iX\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>DescriptionUseFromParent</v><v /><v>DisplayTextId</v><v>TL_ElementProperties.XCoordinate</v><v>ieccodeconversion_generategetter</v><v /><v>ieccodeconversion_generatesetter</v><v /><v>''NORMAL__COMMENT</v><v> setter and getter for the single member: as we want to have access within the AP, we prefer single properties. See IVisuStructPoint2</v><v>PossibleRealCoordinates</v><v>rX</v></d><v n=\"ConvDone\">false</v></o><v n=\"TypeNodeId\" t=\"Int16\">2</v><v n=\"TypeNodeIdLong\">1357360684L</v><v n=\"LibraryId\">\"cmpvisuhandler, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.XCoordinate\"</v><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">true</v></o><o><v n=\"Flags\">0L</v><n n=\"BasicTypeNodeValue\" /><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Int</v><v n=\"QualifiedName\">\"INT\"</v><v n=\"Name\">\"INT\"</v></o><v n=\"TypeNodeName\">\"iY\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>DescriptionUseFromParent</v><v /><v>DisplayTextId</v><v>TL_ElementProperties.YCoordinate</v><v>ieccodeconversion_generategetter</v><v /><v>ieccodeconversion_generatesetter</v><v /><v>''NORMAL__COMMENT</v><v> setter and getter for the single member: as we want to have access within the AP, we prefer single properties. See IVisuStructPoint2</v><v>PossibleRealCoordinates</v><v>rY</v></d><v n=\"ConvDone\">false</v></o><v n=\"TypeNodeId\" t=\"Int16\">3</v><v n=\"TypeNodeIdLong\">669032122L</v><v n=\"LibraryId\">\"cmpvisuhandler, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.YCoordinate\"</v><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">true</v></o></l><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuStructPoint\"</v><v n=\"Name\">\"VisuStructPoint\"</v></o><v n=\"TypeNodeName\">\"[0]\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>ieccodeconversion_createarrayfactorymethod</v><v /><v>ieccodeconversion_createfactorymethod</v><v /><v>ieccodeconversion_creategenericsetter</v><v /><v>ieccodeconversion_generate_checksum</v><v /><v>ieccodeconversion_implementexistinginterface</v><v>_3S.CoDeSys.VisuGenerated.IVisuStructPoint;_3S.CoDeSys.VisuGenerated.IVisuStructPoint2</v><v>m4export_hide</v><v /><v>''NORMAL__COMMENT</v><v> This type is used also within the runtime system under the name RTS_Point, \n defined in SysGraphicBase.h\n Structure can be used also from end users (Polygon dynamic array)</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">1</v><v n=\"TypeNodeIdLong\">3953636811L</v><v n=\"LibraryId\">\"visuelembase, 3.5.13.40 (system)\"</v><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o><o><v n=\"StructuredTypeNodeIsAnimation\">false</v><l n=\"TypeNodeChildren\" t=\"ArrayList\" cet=\"BasicTypeNode\"><o><v n=\"Flags\">0L</v><n n=\"BasicTypeNodeValue\" /><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Int</v><v n=\"QualifiedName\">\"INT\"</v><v n=\"Name\">\"INT\"</v></o><v n=\"TypeNodeName\">\"iX\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>DescriptionUseFromParent</v><v /><v>DisplayTextId</v><v>TL_ElementProperties.XCoordinate</v><v>ieccodeconversion_generategetter</v><v /><v>ieccodeconversion_generatesetter</v><v /><v>''NORMAL__COMMENT</v><v> setter and getter for the single member: as we want to have access within the AP, we prefer single properties. See IVisuStructPoint2</v><v>PossibleRealCoordinates</v><v>rX</v></d><v n=\"ConvDone\">false</v></o><v n=\"TypeNodeId\" t=\"Int16\">2</v><v n=\"TypeNodeIdLong\">1837598620L</v><v n=\"LibraryId\">\"cmpvisuhandler, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.XCoordinate\"</v><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">true</v></o><o><v n=\"Flags\">0L</v><n n=\"BasicTypeNodeValue\" /><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Int</v><v n=\"QualifiedName\">\"INT\"</v><v n=\"Name\">\"INT\"</v></o><v n=\"TypeNodeName\">\"iY\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>DescriptionUseFromParent</v><v /><v>DisplayTextId</v><v>TL_ElementProperties.YCoordinate</v><v>ieccodeconversion_generategetter</v><v /><v>ieccodeconversion_generatesetter</v><v /><v>''NORMAL__COMMENT</v><v> setter and getter for the single member: as we want to have access within the AP, we prefer single properties. See IVisuStructPoint2</v><v>PossibleRealCoordinates</v><v>rY</v></d><v n=\"ConvDone\">false</v></o><v n=\"TypeNodeId\" t=\"Int16\">3</v><v n=\"TypeNodeIdLong\">444643082L</v><v n=\"LibraryId\">\"cmpvisuhandler, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.YCoordinate\"</v><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">true</v></o></l><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuStructPoint\"</v><v n=\"Name\">\"VisuStructPoint\"</v></o><v n=\"TypeNodeName\">\"[1]\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>ieccodeconversion_createarrayfactorymethod</v><v /><v>ieccodeconversion_createfactorymethod</v><v /><v>ieccodeconversion_creategenericsetter</v><v /><v>ieccodeconversion_generate_checksum</v><v /><v>ieccodeconversion_implementexistinginterface</v><v>_3S.CoDeSys.VisuGenerated.IVisuStructPoint;_3S.CoDeSys.VisuGenerated.IVisuStructPoint2</v><v>m4export_hide</v><v /><v>''NORMAL__COMMENT</v><v> This type is used also within the runtime system under the name RTS_Point, \n defined in SysGraphicBase.h\n Structure can be used also from end users (Polygon dynamic array)</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">1</v><v n=\"TypeNodeIdLong\">4072440970L</v><v n=\"LibraryId\">\"visuelembase, 3.5.13.40 (system)\"</v><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o></l><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuStructPoint\"</v><v n=\"Name\">\"VisuStructPoint\"</v></o><v n=\"TypeNodeName\">\"pPoints\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>DefaultArraySize</v><v>500</v><v>DescriptionUseFromParent</v><v /><v>DisplayTextId</v><v>TL_ElementProperties.Points</v><v>''NORMAL__COMMENT</v><v> There is no more information than the parent provides</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">8</v><v n=\"TypeNodeIdLong\">1976098288L</v><v n=\"LibraryId\">\"visuelembase, 3.5.13.40 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.Points\"</v><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">true</v></o><o t=\"BasicTypeNode\"><v n=\"Flags\">0L</v><v n=\"BasicTypeNodeValue\" t=\"Int16\">2</v><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Int</v><v n=\"QualifiedName\">\"INT\"</v><v n=\"Name\">\"INT\"</v></o><v n=\"TypeNodeName\">\"iPointCount\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">1UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>Visible</v><v>False</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">9</v><v n=\"TypeNodeIdLong\">3905702663L</v><v n=\"LibraryId\">\"visuelembase, 3.5.13.40 (system)\"</v><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o></l><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuStructPolygon\"</v><v n=\"Name\">\"VisuStructPolygon\"</v></o><v n=\"TypeNodeName\">\"m_StaticPositionPolygon\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">81920UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>AddChildByAttribute</v><v>StaticPolygonAngle</v><v>Category</v><v>Simple|Standard</v><v>conditionalshow</v><v>visu_elemdev</v><v>DescriptionTextId</v><v>TL_ElementProperties.Desc_StaticLinePos</v><v>DisplayTextId</v><v>TL_ElementProperties.Position</v><v>DynamicArray</v><v /><v>Polygon</v><v /><v>PolygonPoints</v><v /><v>Storable</v><v>True</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">7</v><v n=\"TypeNodeIdLong\">1051212449L</v><v n=\"LibraryId\">\"visuelems, 3.5.13.40 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.Position\"</v><v n=\"DescriptionTextID\">\"TL_ElementProperties.Desc_StaticLinePos\"</v><v n=\"DescriptionUseParent\">false</v></o>"
+}
+},
+"Label": {
+"name": "Label",
+"fb": "VisuFbLabel",
+"rect": true,
+"seen": 363,
+"centre": false,
+"members": [
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+4134387352,
+"<v n=\"Value\">\"NONE\"</v>"
+],
+[
+1603690730,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+4253639993,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+2729990903,
+"<v n=\"Value\">0U</v>"
+],
+[
+1213979116,
+"<v n=\"Value\">0U</v>"
+],
+[
+3488306084,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+3729828405,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleFont\"><o><v n=\"FontStyle\">0</v><v n=\"AdditionalFontStyle\" t=\"UInt16\">0</v><v n=\"ExplicitColor\">-16777216</v><v n=\"CanonicalName\">\"Font-Standard\"</v><v n=\"FontName\">\"Arial\"</v><v n=\"FontSize\">12</v><v n=\"ScriptIdentification\">0</v><v n=\"DoubleFontSize\" t=\"Double\">0</v><o n=\"NamedColor\" t=\"NamedStyleColor\"><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"Font-Default-Color\"</v></o></o></l>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">true</v>"
+]
+],
+"trees": {}
+},
+"TextField": {
+"name": "Textfield",
+"fb": "VisuFbElemTextfield",
+"rect": true,
+"seen": 294,
+"centre": false,
+"members": [
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+494569607,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-2830136</v><v n=\"CanonicalName\">\"Element-Frame-Color\"</v></o></l>"
+],
+[
+2812299069,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-1</v><v n=\"CanonicalName\">\"Element-Fill-Color\"</v></o></l>"
+],
+[
+135947015,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-65536</v><v n=\"CanonicalName\">\"Element-Alarm-Frame-Color\"</v></o></l>"
+],
+[
+493260384,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-12337</v><v n=\"CanonicalName\">\"Element-Alarm-Fill-Color\"</v></o></l>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+4134387352,
+"<v n=\"Value\">\"NONE\"</v>"
+],
+[
+1603690730,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+4253639993,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+2729990903,
+"<v n=\"Value\">0U</v>"
+],
+[
+1213979116,
+"<v n=\"Value\">0U</v>"
+],
+[
+3488306084,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+1999528970,
+"<v n=\"Value\">\"&lt;toggle/tap variable&gt;\"</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+3729828405,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleFont\"><o><v n=\"FontStyle\">0</v><v n=\"AdditionalFontStyle\" t=\"UInt16\">0</v><v n=\"ExplicitColor\">-16777216</v><v n=\"CanonicalName\">\"Font-Standard\"</v><v n=\"FontName\">\"Arial\"</v><v n=\"FontSize\">12</v><v n=\"ScriptIdentification\">0</v><v n=\"DoubleFontSize\" t=\"Double\">0</v><o n=\"NamedColor\" t=\"NamedStyleColor\"><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"Font-Default-Color\"</v></o></o></l>"
+],
+[
+1337389588,
+"<v n=\"Value\">\"FROM_STYLE\"</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+],
+[
+2477733581,
+"<v n=\"Value\">\"\"</v>"
+]
+],
+"trees": {}
+},
+"Button": {
+"name": "Button",
+"fb": "VisuFbElemButton",
+"rect": true,
+"seen": 476,
+"centre": true,
+"members": [
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+4134387352,
+"<v n=\"Value\">\"NONE\"</v>"
+],
+[
+1603690730,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+4253639993,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+2729990903,
+"<v n=\"Value\">0U</v>"
+],
+[
+1213979116,
+"<v n=\"Value\">0U</v>"
+],
+[
+3488306084,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+1647042231,
+"<v n=\"Value\">\"&lt;toggle/tap variable&gt;\"</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+1651471674,
+"<v n=\"Value\">true</v>"
+],
+[
+2341735680,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-2830136</v><v n=\"CanonicalName\">\"Element-Control-Color\"</v></o></l>"
+],
+[
+438423234,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-2830136</v><v n=\"CanonicalName\">\"Element-Alarm-Fill-Color\"</v></o></l>"
+],
+[
+3729828405,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleFont\"><o><v n=\"FontStyle\">0</v><v n=\"AdditionalFontStyle\" t=\"UInt16\">0</v><v n=\"ExplicitColor\">-16777216</v><v n=\"CanonicalName\">\"Font-Standard\"</v><v n=\"FontName\">\"Arial\"</v><v n=\"FontSize\">12</v><v n=\"ScriptIdentification\">0</v><v n=\"DoubleFontSize\" t=\"Double\">0</v><o n=\"NamedColor\" t=\"NamedStyleColor\"><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"Element-Button-FontColor\"</v></o></o></l>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+2478807622,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+]
+],
+"trees": {}
+},
+"Frame": {
+"name": "Frame",
+"fb": "VisuFbFrame",
+"rect": true,
+"seen": 551,
+"centre": true,
+"members": [
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2341735680,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-2830136</v><v n=\"CanonicalName\">\"Element-Frame-Color\"</v></o></l>"
+],
+[
+438423234,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-65536</v><v n=\"CanonicalName\">\"Element-Alarm-Frame-Color\"</v></o></l>"
+],
+[
+2678395525,
+"<v n=\"Value\" t=\"Int16\">1</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+4134387352,
+"<v n=\"Value\">\"NONE\"</v>"
+],
+[
+1603690730,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+4253639993,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+2729990903,
+"<v n=\"Value\">0U</v>"
+],
+[
+1213979116,
+"<v n=\"Value\">0U</v>"
+],
+[
+3488306084,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+1999528970,
+"<v n=\"Value\">\"&lt;toggle/tap variable&gt;\"</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+394923068,
+"<v n=\"Value\">false</v>"
+],
+[
+2322377816,
+"<v n=\"Value\">\"NO_FRAME\"</v>"
+],
+[
+3549563837,
+"<v n=\"Value\">\"ANISOTROPIC\"</v>"
+],
+[
+363316305,
+null
+],
+[
+3729828405,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleFont\"><o><v n=\"FontStyle\">0</v><v n=\"AdditionalFontStyle\" t=\"UInt16\">0</v><v n=\"ExplicitColor\">-16777216</v><v n=\"CanonicalName\">\"Font-Standard\"</v><v n=\"FontName\">\"Arial\"</v><v n=\"FontSize\">12</v><v n=\"ScriptIdentification\">0</v><v n=\"DoubleFontSize\" t=\"Double\">0</v><o n=\"NamedColor\" t=\"NamedStyleColor\"><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"Font-Default-Color\"</v></o></o></l>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">true</v>"
+]
+],
+"trees": {
+"363316305": "<o n=\"Value\" t=\"StructuredTypeNode\"><v n=\"StructuredTypeNodeIsAnimation\">false</v><l n=\"TypeNodeChildren\" t=\"ArrayList\"><o t=\"DynamicArrayNode\"><o n=\"DynamicArrayNodeCounterNode\" t=\"BasicTypeNode\"><v n=\"Flags\">0L</v><v n=\"BasicTypeNodeValue\" t=\"Int16\">1</v><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Int</v><v n=\"QualifiedName\">\"INT\"</v><v n=\"Name\">\"INT\"</v></o><v n=\"TypeNodeName\">\"iCount\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">1UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>Visible</v><v>False</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">99</v><v n=\"TypeNodeIdLong\">87295452L</v><v n=\"LibraryId\">\"visuelembase, 3.5.13.40 (system)\"</v><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o><n n=\"DynamicArrayNodeFastAccess\" /><o n=\"ChildTemplate\" t=\"VisualizationNode\"><v n=\"VisuNodeReferenceGuid\">{00000000-0000-0000-0000-000000000000}</v><n n=\"VisuNodeReference\" /><n n=\"VisNodeRefs33\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"IVisualisation\"</v><v n=\"Name\">\"IVisualisation\"</v></o><v n=\"TypeNodeName\">\"\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>ieccodeconversion_useexistinginterface</v><v>_3S.CoDeSys.VisuGenerated.IVisualisationIEC</v><v>conditionalshow</v><v>visu_elemdev</v><v>''NORMAL__COMMENT</v><v> interface contains additional methods to IVisualElement</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">1</v><v n=\"TypeNodeIdLong\">3861935604L</v><n n=\"LibraryId\" /><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o><l n=\"TypeNodeChildren\" t=\"ArrayList\" cet=\"VisualizationNode\"><o><v n=\"VisuNodeReferenceGuid\">{00000000-0000-0000-0000-000000000000}</v><n n=\"VisuNodeReference\" /><v n=\"VisNodeRefs33\">\"diagEtherCATSlave\"</v><l n=\"TypeNodeChildren\" t=\"ArrayList\" cet=\"BasicTypeNode\"><o><v n=\"Flags\">2L</v><n n=\"BasicTypeNodeValue\" /><v n=\"BasicTypeNodeAcceptsExpression\">true</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Reference</v><v n=\"QualifiedName\">\"typeDPSlaveIndicator\"</v><v n=\"Name\">\"typeDPSlaveIndicator\"</v></o><v n=\"TypeNodeName\">\"dataValues\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" /><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">255</v><v n=\"TypeNodeIdLong\">3725318597L</v><n n=\"LibraryId\" /><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o></l><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"IVisualisation\"</v><v n=\"Name\">\"IVisualisation\"</v></o><v n=\"TypeNodeName\">\"[0]\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>ieccodeconversion_useexistinginterface</v><v>_3S.CoDeSys.VisuGenerated.IVisualisationIEC</v><v>conditionalshow</v><v>visu_elemdev</v><v>''NORMAL__COMMENT</v><v> interface contains additional methods to IVisualElement</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">1</v><v n=\"TypeNodeIdLong\">2473092364L</v><n n=\"LibraryId\" /><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o></l><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"IVisualisation\"</v><v n=\"Name\">\"IVisualisation\"</v></o><v n=\"TypeNodeName\">\"pReferences\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">1048577UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>Visible</v><v>False</v><v>DefaultArraySize</v><v>5</v><v>VisibleChildren</v><v>True</v><v>ieccodeconversion_array</v><v /><v>''NORMAL__COMMENT</v><v> We hide this node to prevent having two References nodes\n Nevertheless we want to make sure that the children are displayed</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">98</v><v n=\"TypeNodeIdLong\">1547928903L</v><v n=\"LibraryId\">\"visuelembase, 3.5.13.40 (system)\"</v><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o><o t=\"BasicTypeNode\"><v n=\"Flags\">0L</v><v n=\"BasicTypeNodeValue\" t=\"Int16\">1</v><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Int</v><v n=\"QualifiedName\">\"INT\"</v><v n=\"Name\">\"INT\"</v></o><v n=\"TypeNodeName\">\"iCount\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">1UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>Visible</v><v>False</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">99</v><v n=\"TypeNodeIdLong\">87295452L</v><v n=\"LibraryId\">\"visuelembase, 3.5.13.40 (system)\"</v><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o></l><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuStructReferenceList\"</v><v n=\"Name\">\"VisuStructReferenceList\"</v></o><v n=\"TypeNodeName\">\"m_References\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">81920UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>DisplayFrameReferencesConfiguration</v><v /><v>DescriptionTextId</v><v>TL_ElementProperties.Desc_ReferencedVisus</v><v>SortFlag</v><v>80</v><v>AssignDestination</v><v>Init</v><v>Category</v><v>Simple|Standard</v><v>DynamicArray</v><v /><v>conditionalshow</v><v>visu_elemdev</v><v>FrameReferences</v><v /><v>DisplayTextId</v><v>TL_ElementProperties.References</v><v>Storable</v><v>True</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">97</v><v n=\"TypeNodeIdLong\">363316305L</v><v n=\"LibraryId\">\"visuelems, 3.5.13.40 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.References\"</v><v n=\"DescriptionTextID\">\"TL_ElementProperties.Desc_ReferencedVisus\"</v><v n=\"DescriptionUseParent\">false</v></o>",
+"2473092364": "<o n=\"Value\" t=\"VisualizationNode\"><v n=\"VisuNodeReferenceGuid\">{00000000-0000-0000-0000-000000000000}</v><n n=\"VisuNodeReference\" /><v n=\"VisNodeRefs33\">\"diagEtherCATSlave\"</v><l n=\"TypeNodeChildren\" t=\"ArrayList\" cet=\"BasicTypeNode\"><o><v n=\"Flags\">2L</v><v n=\"BasicTypeNodeValue\">\"etherCATdiag.diagScreen[2]\"</v><v n=\"BasicTypeNodeAcceptsExpression\">true</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Reference</v><v n=\"QualifiedName\">\"typeEtherCATIndicator\"</v><v n=\"Name\">\"typeEtherCATIndicator\"</v></o><v n=\"TypeNodeName\">\"dataValues\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" /><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">255</v><v n=\"TypeNodeIdLong\">3725318597L</v><n n=\"LibraryId\" /><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o></l><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"IVisualisation\"</v><v n=\"Name\">\"IVisualisation\"</v></o><v n=\"TypeNodeName\">\"[0]\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>ieccodeconversion_useexistinginterface</v><v>_3S.CoDeSys.VisuGenerated.IVisualisationIEC</v><v>conditionalshow</v><v>visu_elemdev</v><v>''NORMAL__COMMENT</v><v> interface contains additional methods to IVisualElement</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">1</v><v n=\"TypeNodeIdLong\">2473092364L</v><n n=\"LibraryId\" /><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o>"
+}
+},
+"GroupBox": {
+"name": "GroupBox",
+"fb": "VisuFbGroupBox",
+"rect": true,
+"seen": 51,
+"centre": true,
+"members": [
+[
+3549563837,
+"<v n=\"Value\">\"FIXED\"</v>"
+],
+[
+2341735680,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-2830136</v><v n=\"CanonicalName\">\"Element-Frame-Color\"</v></o></l>"
+],
+[
+438423234,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-65536</v><v n=\"CanonicalName\">\"Element-Alarm-Frame-Color\"</v></o></l>"
+],
+[
+2678395525,
+"<v n=\"Value\" t=\"Int16\">1</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+4134387352,
+"<v n=\"Value\">\"NONE\"</v>"
+],
+[
+1603690730,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+4253639993,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+2729990903,
+"<v n=\"Value\">0U</v>"
+],
+[
+1213979116,
+"<v n=\"Value\">0U</v>"
+],
+[
+3488306084,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+1999528970,
+"<v n=\"Value\">\"&lt;toggle/tap variable&gt;\"</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+1165035537,
+"<v n=\"Value\">true</v>"
+],
+[
+2182350452,
+"<v n=\"Value\">true</v>"
+],
+[
+394923068,
+"<v n=\"Value\">true</v>"
+],
+[
+3069297334,
+"<v n=\"Value\">true</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+3729828405,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleFont\"><o><v n=\"FontStyle\">0</v><v n=\"AdditionalFontStyle\" t=\"UInt16\">0</v><v n=\"ExplicitColor\">-16777216</v><v n=\"CanonicalName\">\"Font-Standard\"</v><v n=\"FontName\">\"Arial\"</v><v n=\"FontSize\">12</v><v n=\"ScriptIdentification\">0</v><v n=\"DoubleFontSize\" t=\"Double\">0</v><o n=\"NamedColor\" t=\"NamedStyleColor\"><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"Font-Default-Color\"</v></o></o></l>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+]
+],
+"trees": {}
+},
+"Lamp": {
+"name": "Lamp1",
+"fb": "VisuFbElemLamp",
+"rect": true,
+"seen": 106,
+"centre": false,
+"members": [
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+4062784938,
+"<v n=\"Value\">\"Element-Lamp-Lamp1-Yellow\"</v>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+296037572,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+743958181,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+]
+],
+"trees": {}
+},
+"PushSwitch": {
+"name": "PushSwitch",
+"fb": "VisuFbElemPushSwitch",
+"rect": true,
+"seen": 30,
+"centre": false,
+"members": [
+[
+1931512087,
+"<v n=\"Value\">\"TOGGLE\"</v>"
+],
+[
+300685745,
+"<v n=\"Value\">false</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+4062784938,
+"<v n=\"Value\">\"Element-Switch-PushSwitch-Gray\"</v>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+296037572,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+743958181,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+]
+],
+"trees": {}
+},
+"PushSwitchLed": {
+"name": "PushSwitchLed",
+"fb": "VisuFbElemPushSwitchLed",
+"rect": true,
+"seen": 24,
+"centre": false,
+"members": [
+[
+1931512087,
+"<v n=\"Value\">\"TOGGLE\"</v>"
+],
+[
+300685745,
+"<v n=\"Value\">false</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+4062784938,
+"<v n=\"Value\">\"Element-Switch-PushSwitchLed-Yellow\"</v>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+296037572,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+],
+[
+743958181,
+"<v n=\"Value\">\"\"</v>"
+]
+],
+"trees": {}
+},
+"DipSwitch": {
+"name": "DipSwitch",
+"fb": "VisuFbElemDipSwitch",
+"rect": true,
+"seen": 7,
+"centre": false,
+"members": [
+[
+1931512087,
+"<v n=\"Value\">\"TOGGLE\"</v>"
+],
+[
+300685745,
+"<v n=\"Value\">false</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+4062784938,
+"<v n=\"Value\">\"Element-Switch-DipSwitch-Gray\"</v>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+296037572,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+743958181,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+]
+],
+"trees": {}
+},
+"PowerSwitch": {
+"name": "PowerSwitch",
+"fb": "VisuFbElemPowerSwitch",
+"rect": true,
+"seen": 14,
+"centre": false,
+"members": [
+[
+1931512087,
+"<v n=\"Value\">\"TOGGLE\"</v>"
+],
+[
+300685745,
+"<v n=\"Value\">false</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+4062784938,
+"<v n=\"Value\">\"Element-Switch-PowerSwitch-Gray\"</v>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+296037572,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+743958181,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+]
+],
+"trees": {}
+},
+"RockerSwitch": {
+"name": "RockerSwitch",
+"fb": "VisuFbElemRockerSwitch",
+"rect": true,
+"seen": 1,
+"centre": false,
+"members": [
+[
+1931512087,
+"<v n=\"Value\">\"TOGGLE\"</v>"
+],
+[
+300685745,
+"<v n=\"Value\">false</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+4062784938,
+"<v n=\"Value\">\"Element-Switch-RockerSwitch-Gray\"</v>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+296037572,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+743958181,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+]
+],
+"trees": {}
+},
+"RotarySwitch": {
+"name": "RotarySwitch",
+"fb": "VisuFbElemRotarySwitch",
+"rect": true,
+"seen": 1,
+"centre": false,
+"members": [
+[
+1931512087,
+"<v n=\"Value\">\"TOGGLE\"</v>"
+],
+[
+300685745,
+"<v n=\"Value\">false</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+1360784741,
+"<v n=\"Value\">false</v>"
+],
+[
+4062784938,
+"<v n=\"Value\">\"Element-Switch-RotarySwitch-Gray\"</v>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+296037572,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+],
+[
+3400448598,
+"<v n=\"Value\">\"TOP\"</v>"
+],
+[
+743958181,
+"<v n=\"Value\">\"\"</v>"
+]
+],
+"trees": {}
+},
+"Slider": {
+"name": "Slider",
+"fb": "VisuFbElemSlider",
+"rect": true,
+"seen": 10,
+"centre": false,
+"members": [
+[
+1404881523,
+"<v n=\"Value\" t=\"Single\">0</v>"
+],
+[
+3837067714,
+"<v n=\"Value\" t=\"Single\">10</v>"
+],
+[
+2867424708,
+"<v n=\"Value\" t=\"Single\">1</v>"
+],
+[
+440407611,
+"<v n=\"Value\" t=\"Single\">0.5</v>"
+],
+[
+2608923542,
+"<v n=\"Value\" t=\"Int16\">-1</v>"
+],
+[
+469634675,
+"<v n=\"Value\">\"TOP\"</v>"
+],
+[
+1274183999,
+"<v n=\"Value\">\"RIGHT\"</v>"
+],
+[
+2640826223,
+"<v n=\"Value\">\"HORIZONTAL\"</v>"
+],
+[
+3675497837,
+"<v n=\"Value\">\"LEFT_RIGHT\"</v>"
+],
+[
+3841252171,
+"<v n=\"Value\">\"TOP_DOWN\"</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+2985826283,
+"<v n=\"Value\">\"%i\"</v>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+397264524,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+],
+[
+3352862552,
+"<v n=\"Value\">true</v>"
+],
+[
+681815230,
+"<v n=\"Value\">false</v>"
+]
+],
+"trees": {}
+},
+"SpinControl": {
+"name": "SpinControl",
+"fb": "VisuFbElemSpinControl",
+"rect": true,
+"seen": 22,
+"centre": false,
+"members": [
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+4134387352,
+"<v n=\"Value\">\"NONE\"</v>"
+],
+[
+1603690730,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+4253639993,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+2729990903,
+"<v n=\"Value\">0U</v>"
+],
+[
+1213979116,
+"<v n=\"Value\">0U</v>"
+],
+[
+3488306084,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+686910351,
+"<v n=\"Value\">\"STYLE\"</v>"
+],
+[
+2028009121,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+3191134607,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+3218484809,
+"<v n=\"Value\">\"NONE\"</v>"
+],
+[
+2919971128,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+1546705513,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+3398726742,
+"<v n=\"Value\">0U</v>"
+],
+[
+596717991,
+"<v n=\"Value\">0U</v>"
+],
+[
+2814868741,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+1999528970,
+"<v n=\"Value\">\"&lt;toggle/tap variable&gt;\"</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+1653691745,
+"<v n=\"Value\">\"1\"</v>"
+],
+[
+2703123772,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleFont\"><o><v n=\"FontStyle\">0</v><v n=\"AdditionalFontStyle\" t=\"UInt16\">0</v><v n=\"ExplicitColor\">-16777216</v><v n=\"CanonicalName\">\"Font-Standard\"</v><v n=\"FontName\">\"Arial\"</v><v n=\"FontSize\">12</v><v n=\"ScriptIdentification\">0</v><v n=\"DoubleFontSize\" t=\"Double\">0</v><o n=\"NamedColor\" t=\"NamedStyleColor\"><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"Font-Default-Color\"</v></o></o></l>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+],
+[
+397264524,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+576042468,
+"<v n=\"Value\">\"0\"</v>"
+],
+[
+651134158,
+"<v n=\"Value\">\"100\"</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+2496894244,
+"<v n=\"Value\">\"\"</v>"
+]
+],
+"trees": {}
+},
+"Checkbox": {
+"name": "Checkbox",
+"fb": "VisuFbCheckbox",
+"rect": true,
+"seen": 27,
+"centre": false,
+"members": [
+[
+1722894619,
+"<v n=\"Value\" t=\"Int16\">-1</v>"
+],
+[
+686910351,
+"<v n=\"Value\">\"STYLE\"</v>"
+],
+[
+2028009121,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+3191134607,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+3218484809,
+"<v n=\"Value\">\"NONE\"</v>"
+],
+[
+2919971128,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+1546705513,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+3398726742,
+"<v n=\"Value\">0U</v>"
+],
+[
+596717991,
+"<v n=\"Value\">0U</v>"
+],
+[
+2814868741,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+4010712728,
+"<v n=\"Value\">true</v>"
+],
+[
+2703123772,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleFont\"><o><v n=\"FontStyle\">0</v><v n=\"AdditionalFontStyle\" t=\"UInt16\">0</v><v n=\"ExplicitColor\">-16777216</v><v n=\"CanonicalName\">\"Font-Standard\"</v><v n=\"FontName\">\"Arial\"</v><v n=\"FontSize\">12</v><v n=\"ScriptIdentification\">0</v><v n=\"DoubleFontSize\" t=\"Double\">0</v><o n=\"NamedColor\" t=\"NamedStyleColor\"><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"Font-Default-Color\"</v></o></o></l>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+743958181,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+]
+],
+"trees": {}
+},
+"Bar": {
+"name": "BarDisplayImage",
+"fb": "VisuFbElemBarDisplayImage",
+"rect": true,
+"seen": 12,
+"centre": false,
+"members": [
+[
+3451962224,
+"<v n=\"Value\">\"&lt;default&gt;\"</v>"
+],
+[
+2662675643,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2640826223,
+"<v n=\"Value\">\"HORIZONTAL\"</v>"
+],
+[
+3675497837,
+"<v n=\"Value\">\"LEFT_RIGHT\"</v>"
+],
+[
+3841252171,
+"<v n=\"Value\">\"BOTTOM_UP\"</v>"
+],
+[
+1404881523,
+"<v n=\"Value\" t=\"Single\">0</v>"
+],
+[
+3837067714,
+"<v n=\"Value\" t=\"Single\">1000</v>"
+],
+[
+2867424708,
+"<v n=\"Value\" t=\"Single\">500</v>"
+],
+[
+440407611,
+"<v n=\"Value\" t=\"Single\">100</v>"
+],
+[
+2114303691,
+"<v n=\"Value\" t=\"Int16\">1</v>"
+],
+[
+1527935698,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-1</v><v n=\"CanonicalName\">\"Element-Bar-ScaleColor\"</v></o></l>"
+],
+[
+3242473866,
+"<v n=\"Value\">true</v>"
+],
+[
+2835560641,
+"<v n=\"Value\">false</v>"
+],
+[
+2798229494,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+942122628,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+3057670479,
+"<v n=\"Value\">0U</v>"
+],
+[
+4249794590,
+"<v n=\"Value\">0U</v>"
+],
+[
+3675475996,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+993465544,
+"<v n=\"Value\">45</v>"
+],
+[
+743178379,
+"<v n=\"Value\">15</v>"
+],
+[
+4034249374,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-16711936</v><v n=\"CanonicalName\">\"Element-Bar-GraphColor\"</v></o></l>"
+],
+[
+2170283381,
+"<v n=\"Value\">false</v>"
+],
+[
+2193440500,
+"<v n=\"Value\">4292137160U</v>"
+],
+[
+2517998836,
+"<v n=\"Value\">false</v>"
+],
+[
+1796243933,
+"<v n=\"Value\">\"NO_MARKERS\"</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+1500670465,
+"<v n=\"Value\">\"%.1f\"</v>"
+],
+[
+2233288781,
+null
+],
+[
+3549563837,
+"<v n=\"Value\">\"FIXED\"</v>"
+],
+[
+518627256,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+4062784938,
+"<v n=\"Value\">\"Element-BarDisplayImage-Gray\"</v>"
+],
+[
+381541060,
+"<v n=\"Value\">true</v>"
+],
+[
+3994970671,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleFont\"><o><v n=\"FontStyle\">0</v><v n=\"AdditionalFontStyle\" t=\"UInt16\">0</v><v n=\"ExplicitColor\">-16777216</v><v n=\"CanonicalName\">\"Font-Standard\"</v><v n=\"FontName\">\"Arial\"</v><v n=\"FontSize\">12</v><v n=\"ScriptIdentification\">0</v><v n=\"DoubleFontSize\" t=\"Double\">0</v><o n=\"NamedColor\" t=\"NamedStyleColor\"><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"Font-Default-Color\"</v></o></o></l>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+3368668114,
+null
+],
+[
+919690653,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+],
+[
+2216112,
+"<v n=\"Value\">\"\"</v>"
+]
+],
+"trees": {
+"2233288781": "<o n=\"Value\" t=\"StructuredTypeNode\"><v n=\"StructuredTypeNodeIsAnimation\">false</v><l n=\"TypeNodeChildren\" t=\"ArrayList\" cet=\"BasicTypeNode\"><o><v n=\"Flags\">0L</v><n n=\"BasicTypeNodeValue\" /><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" cet=\"String\"><v>SCALE_BESIDE_BAR</v><v>SCALE_INSIDE_BAR</v><v>BAR_INSIDE_SCALE</v><v>NO_SCALE</v></a><a n=\"EnumValueDisplayTextIds\" cet=\"String\"><v>TL_ElementProperties.ScaleBesideBar</v><v>TL_ElementProperties.ScaleInBar</v><v>TL_ElementProperties.BarInScale</v><v>TL_ElementProperties.NoScale</v></a><a n=\"EnumValueVisibilityAttributeValues\" et=\"String\"><n /><n /><n /><n /></a><v n=\"EnumValueLibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuEnumDiagramType\"</v><v n=\"Name\">\"VisuEnumDiagramType\"</v></o><v n=\"TypeNodeName\">\"DiagramType\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">65536UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>Category</v><v>Simple|Standard</v><v>DescriptionTextId</v><v>TL_ElementProperties.Desc_ScaleLocation</v><v>DisplayTextId</v><v>TL_ElementProperties.DiagramType</v><v>''NORMAL__COMMENT</v><v> The type of diagram</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">19</v><v n=\"TypeNodeIdLong\">3087024125L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.DiagramType\"</v><v n=\"DescriptionTextID\">\"TL_ElementProperties.Desc_ScaleLocation\"</v><v n=\"DescriptionUseParent\">false</v></o><o><v n=\"Flags\">0L</v><v n=\"BasicTypeNodeValue\">\"HORIZONTAL\"</v><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" cet=\"String\"><v>HORIZONTAL</v><v>VERTICAL</v></a><a n=\"EnumValueDisplayTextIds\" cet=\"String\"><v>TL_ElementProperties.Horizontal</v><v>TL_ElementProperties.Vertical</v></a><a n=\"EnumValueVisibilityAttributeValues\" et=\"String\"><n /><n /></a><v n=\"EnumValueLibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuEnumBarOrientation\"</v><v n=\"Name\">\"VisuEnumBarOrientation\"</v></o><v n=\"TypeNodeName\">\"BarOrientation\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">134545408UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>Category</v><v>Simple|Standard</v><v>DescriptionTextId</v><v>TL_ElementProperties.Desc_BarOrientation</v><v>DisplayTextId</v><v>TL_ElementProperties.Orientation</v><v>Editable</v><v>False</v><v>ElementOrientation</v><v /><v>''NORMAL__COMMENT</v><v> The orientation of the bar\n The property tree needs a rebuilt after change of this component, because the\n visibility of the RunningDirection* components depend upon the value of this component.\n This attribute is needed, of this property is editable\n This component is not editable in the property tree, because this component\n is derived from the width and height of the bar display</v><v>RebuildPropertiesOnChanges</v><v /><v>UseInitValue</v><v /></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">20</v><v n=\"TypeNodeIdLong\">2640826223L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.Orientation\"</v><v n=\"DescriptionTextID\">\"TL_ElementProperties.Desc_BarOrientation\"</v><v n=\"DescriptionUseParent\">false</v></o><o><v n=\"Flags\">0L</v><v n=\"BasicTypeNodeValue\">\"LEFT_RIGHT\"</v><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" cet=\"String\"><v>LEFT_RIGHT</v><v>RIGHT_LEFT</v></a><a n=\"EnumValueDisplayTextIds\" cet=\"String\"><v>TL_ElementProperties.LeftRight</v><v>TL_ElementProperties.RightLeft</v></a><a n=\"EnumValueVisibilityAttributeValues\" et=\"String\"><n /><n /></a><v n=\"EnumValueLibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuEnumRunningDirectionHorizontal\"</v><v n=\"Name\">\"VisuEnumRunningDirectionHorizontal\"</v></o><v n=\"TypeNodeName\">\"RunningDirectionHorizontal\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">134283264UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>Category</v><v>Simple|Standard</v><v>DescriptionTextId</v><v>TL_ElementProperties.Desc_RunningDirection</v><v>DisplayTextId</v><v>TL_ElementProperties.RunningDirection</v><v>''DOCU__COMMENT</v><v> The running direction if the orientation is horizontal</v><v>UseInitValue</v><v /><v>VisibleIf</v><v>ValueOfNodeWithAttr,ElementOrientation,String,HORIZONTAL</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">21</v><v n=\"TypeNodeIdLong\">3675497837L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.RunningDirection\"</v><v n=\"DescriptionTextID\">\"TL_ElementProperties.Desc_RunningDirection\"</v><v n=\"DescriptionUseParent\">false</v></o><o><v n=\"Flags\">0L</v><v n=\"BasicTypeNodeValue\">\"BOTTOM_UP\"</v><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" cet=\"String\"><v>BOTTOM_UP</v><v>TOP_DOWN</v></a><a n=\"EnumValueDisplayTextIds\" cet=\"String\"><v>TL_ElementProperties.BottomUp</v><v>TL_ElementProperties.TopDown</v></a><a n=\"EnumValueVisibilityAttributeValues\" et=\"String\"><n /><n /></a><v n=\"EnumValueLibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuEnumRunningDirectionVertical\"</v><v n=\"Name\">\"VisuEnumRunningDirectionVertical\"</v></o><v n=\"TypeNodeName\">\"RunningDirectionVertical\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">134283264UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>Category</v><v>Simple|Standard</v><v>DescriptionTextId</v><v>TL_ElementProperties.Desc_RunningDirection</v><v>DisplayTextId</v><v>TL_ElementProperties.RunningDirection</v><v>''DOCU__COMMENT</v><v> The running direction if the orientation is vertical.</v><v>UseInitValue</v><v /><v>VisibleIf</v><v>ValueOfNodeWithAttr,ElementOrientation,String,VERTICAL</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">22</v><v n=\"TypeNodeIdLong\">3841252171L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.RunningDirection\"</v><v n=\"DescriptionTextID\">\"TL_ElementProperties.Desc_RunningDirection\"</v><v n=\"DescriptionUseParent\">false</v></o><o><v n=\"Flags\">0L</v><n n=\"BasicTypeNodeValue\" /><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Bool</v><v n=\"QualifiedName\">\"BOOL\"</v><v n=\"Name\">\"BOOL\"</v></o><v n=\"TypeNodeName\">\"xBarOptimumSize\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">134283264UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>Category</v><v>Standard</v><v>DescriptionTextId</v><v>TL_ElementProperties.Desc_BarOptimumSize</v><v>DisplayTextId</v><v>TL_ElementProperties.BarOptimumSize</v><v>''NORMAL__COMMENT</v><v> not visible for flat style and white style</v><v>UseInitValue</v><v /><v>VisibleIf</v><v>NotWithStyle,STYLE9_FLAT,STYLE_WHITE</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">23</v><v n=\"TypeNodeIdLong\">2429759797L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.BarOptimumSize\"</v><v n=\"DescriptionTextID\">\"TL_ElementProperties.Desc_BarOptimumSize\"</v><v n=\"DescriptionUseParent\">false</v></o></l><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuStructBar\"</v><v n=\"Name\">\"VisuStructBar\"</v></o><v n=\"TypeNodeName\">\"m_Bar\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">81920UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>Category</v><v>Simple|Standard</v><v>conditionalshow</v><v>visu_coredev</v><v>DescriptionTextId</v><v>TL_ElementProperties.Desc_GeneralConfiguration</v><v>DisplayTextId</v><v>TL_ElementProperties.Bar</v><v>DisplayValue</v><v /><v>''DOCU__COMMENT</v><v> The configuration of the bar</v><v>SortFlag</v><v>300000</v><v>Storable</v><v>True</v><v>StoreTypeNode</v><v /></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">18</v><v n=\"TypeNodeIdLong\">2233288781L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.Bar\"</v><v n=\"DescriptionTextID\">\"TL_ElementProperties.Desc_GeneralConfiguration\"</v><v n=\"DescriptionUseParent\">false</v></o>",
+"3368668114": "<o n=\"Value\" t=\"StructuredTypeNode\"><v n=\"StructuredTypeNodeIsAnimation\">false</v><l n=\"TypeNodeChildren\" t=\"ArrayList\"><o t=\"DynamicArrayNode\"><o n=\"DynamicArrayNodeCounterNode\" t=\"BasicTypeNode\"><v n=\"Flags\">0L</v><n n=\"BasicTypeNodeValue\" /><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Int</v><v n=\"QualifiedName\">\"INT\"</v><v n=\"Name\">\"INT\"</v></o><v n=\"TypeNodeName\">\"iAreasCount\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">1UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>''DOCU__COMMENT</v><v> This variable holds the current number of color areas in the variable \"Areas\"</v><v>Visible</v><v>False</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">63</v><v n=\"TypeNodeIdLong\">27094815L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o><n n=\"DynamicArrayNodeFastAccess\" /><o n=\"ChildTemplate\" t=\"StructuredTypeNode\"><v n=\"StructuredTypeNodeIsAnimation\">false</v><l n=\"TypeNodeChildren\" t=\"ArrayList\" cet=\"BasicTypeNode\"><o><v n=\"Flags\">0L</v><n n=\"BasicTypeNodeValue\" /><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Real</v><v n=\"QualifiedName\">\"REAL\"</v><v n=\"Name\">\"REAL\"</v></o><v n=\"TypeNodeName\">\"rBegin\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>ConstantWithOptionalExpression</v><v /><v>DescriptionTextId</v><v>TL_ElementProperties.Desc_AreaBegin</v><v>DisplayTextId</v><v>TL_ElementProperties.AreaBegin</v><v>''NORMAL__COMMENT</v><v> The begin of the color area</v></d><v n=\"ConvDone\">false</v></o><v n=\"TypeNodeId\" t=\"Int16\">2</v><v n=\"TypeNodeIdLong\">2282471140L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.AreaBegin\"</v><v n=\"DescriptionTextID\">\"TL_ElementProperties.Desc_AreaBegin\"</v><v n=\"DescriptionUseParent\">false</v></o><o><v n=\"Flags\">0L</v><n n=\"BasicTypeNodeValue\" /><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Real</v><v n=\"QualifiedName\">\"REAL\"</v><v n=\"Name\">\"REAL\"</v></o><v n=\"TypeNodeName\">\"rEnd\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>ConstantWithOptionalExpression</v><v /><v>DescriptionTextId</v><v>TL_ElementProperties.Desc_AreaEnd</v><v>DisplayTextId</v><v>TL_ElementProperties.AreaEnd</v><v>''NORMAL__COMMENT</v><v> The end of the color area</v></d><v n=\"ConvDone\">false</v></o><v n=\"TypeNodeId\" t=\"Int16\">3</v><v n=\"TypeNodeIdLong\">1219577456L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.AreaEnd\"</v><v n=\"DescriptionTextID\">\"TL_ElementProperties.Desc_AreaEnd\"</v><v n=\"DescriptionUseParent\">false</v></o><o><v n=\"Flags\">0L</v><v n=\"BasicTypeNodeValue\">4294967295U</v><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">DWord</v><v n=\"QualifiedName\">\"DWORD\"</v><v n=\"Name\">\"DWORD\"</v></o><v n=\"TypeNodeName\">\"dwColor\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">8740929536UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>DescriptionTextId</v><v>TL_ElementProperties.Desc_AreaColor</v><v>DisplayTextId</v><v>TL_ElementProperties.Color</v><v>''DOCU__COMMENT</v><v> The background color of the color area</v><v>EditorType</v><v>Color</v><v>UseInitValue</v><v /></d><v n=\"ConvDone\">false</v></o><v n=\"TypeNodeId\" t=\"Int16\">4</v><v n=\"TypeNodeIdLong\">263908425L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.Color\"</v><v n=\"DescriptionTextID\">\"TL_ElementProperties.Desc_AreaColor\"</v><v n=\"DescriptionUseParent\">false</v></o></l><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuStructColorArea\"</v><v n=\"Name\">\"VisuStructColorArea\"</v></o><v n=\"TypeNodeName\">\"\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>conditionalshow</v><v>visu_coredev</v><v>''DOCU__COMMENT</v><v> This structure represents the properties of a color area</v><v>ieccodeconversion_createarrayfactorymethod</v><v /><v>ieccodeconversion_creategenericsetter</v><v /><v>ProvideDeleteButton</v><v /></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">1</v><v n=\"TypeNodeIdLong\">3361654365L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuStructColorArea\"</v><v n=\"Name\">\"VisuStructColorArea\"</v></o><v n=\"TypeNodeName\">\"Areas\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>DefaultArraySize</v><v>100</v><v>DescriptionUseFromParent</v><v /><v>DisplayTextId</v><v>TL_ElementProperties.Areas</v><v>''DOCU__COMMENT</v><v> Points to an array, that containts the configuration of each color area</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">62</v><v n=\"TypeNodeIdLong\">2264771898L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.Areas\"</v><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">true</v></o><o t=\"BasicTypeNode\"><v n=\"Flags\">0L</v><n n=\"BasicTypeNodeValue\" /><v n=\"BasicTypeNodeAcceptsExpression\">false</v><n n=\"BasicTypeNodeFastAccess\" /><a n=\"BasicTypeNodeEnumValues\" et=\"String\" /><n n=\"EnumValueDisplayTextIds\" /><n n=\"EnumValueVisibilityAttributeValues\" /><n n=\"EnumValueLibraryId\" /><n n=\"DynamicEnumMemberVisibilityCheckerTypeGuid\" /><l n=\"TypeNodeChildren\" t=\"ArrayList\" /><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Int</v><v n=\"QualifiedName\">\"INT\"</v><v n=\"Name\">\"INT\"</v></o><v n=\"TypeNodeName\">\"iAreasCount\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">1UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>''DOCU__COMMENT</v><v> This variable holds the current number of color areas in the variable \"Areas\"</v><v>Visible</v><v>False</v></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">63</v><v n=\"TypeNodeIdLong\">27094815L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><n n=\"DisplayTextId\" /><n n=\"DescriptionTextID\" /><v n=\"DescriptionUseParent\">false</v></o></l><o n=\"TypeNodeType\" t=\"TypeNodeType\"><v n=\"TypeClass\" t=\"TypeClass\">Userdef</v><v n=\"QualifiedName\">\"VisuStructColorAreas\"</v><v n=\"Name\">\"VisuStructColorAreas\"</v></o><v n=\"TypeNodeName\">\"ColorAreas\"</v><o n=\"TypeNodeAttributes\" t=\"TypeNodeAttributes2\"><v n=\"AttrFlags\">0UL</v><d n=\"TypeNodeAttributesData\" t=\"CaseInsensitiveHashtable\" ckt=\"String\" cvt=\"String\"><v>conditionalshow</v><v>visu_coredev</v><v>DescriptionTextId</v><v>TL_ElementProperties.Desc_ColorAreas</v><v>DisplayTextId</v><v>TL_ElementProperties.ColorAreas</v><v>DisplayValue</v><v /><v>''DOCU__COMMENT</v><v> This structure contains the definition of the color areas of the meter.</v><v>DynamicArray</v><v /><v>''NORMAL__COMMENT</v><v> the structure with the dynamic array nodes\t</v><v>ProvideInsertButton</v><v /></d><v n=\"ConvDone\">true</v></o><v n=\"TypeNodeId\" t=\"Int16\">61</v><v n=\"TypeNodeIdLong\">3368668114L</v><v n=\"LibraryId\">\"visuelemmeter, 3.5.13.0 (system)\"</v><v n=\"DisplayTextId\">\"TL_ElementProperties.ColorAreas\"</v><v n=\"DescriptionTextID\">\"TL_ElementProperties.Desc_ColorAreas\"</v><v n=\"DescriptionUseParent\">false</v></o>"
+}
+},
+"Meter180": {
+"name": "Meter180",
+"fb": "VisuFbElemMeter180",
+"rect": true,
+"seen": 1,
+"centre": false,
+"members": [
+[
+1362193026,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-16772212</v><v n=\"CanonicalName\">\"Dialog-HeaderColor\"</v></o></l>"
+],
+[
+3277628950,
+"<v n=\"Value\">true</v>"
+],
+[
+229573994,
+"<v n=\"Value\" t=\"Int16\">100</v>"
+],
+[
+2057794560,
+"<v n=\"Value\" t=\"Int16\">51</v>"
+],
+[
+1849277259,
+"<v n=\"Value\" t=\"Int16\">50</v>"
+],
+[
+279462651,
+"<v n=\"Value\" t=\"Int16\">50</v>"
+],
+[
+2469282224,
+"<v n=\"Value\" t=\"Int16\">50</v>"
+],
+[
+956296584,
+"<v n=\"Value\" t=\"Int16\">0</v>"
+],
+[
+3277965554,
+"<v n=\"Value\">\"STYLE\"</v>"
+],
+[
+1472280613,
+"<v n=\"Value\" t=\"Int16\">100</v>"
+],
+[
+289743102,
+"<v n=\"Value\" t=\"Int16\">51</v>"
+],
+[
+3088583634,
+"<v n=\"Value\" t=\"Int16\">50</v>"
+],
+[
+3330929250,
+"<v n=\"Value\" t=\"Int16\">50</v>"
+],
+[
+1681731600,
+"<v n=\"Value\" t=\"Int16\">50</v>"
+],
+[
+4135565798,
+"<v n=\"Value\" t=\"Int16\">0</v>"
+],
+[
+3451962224,
+"<v n=\"Value\">\"&lt;default&gt;\"</v>"
+],
+[
+2662675643,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+407095135,
+"<v n=\"Value\">\"OUTSIDE\"</v>"
+],
+[
+339945632,
+"<v n=\"Value\">\"LINES\"</v>"
+],
+[
+1404881523,
+"<v n=\"Value\" t=\"Single\">-1000</v>"
+],
+[
+3837067714,
+"<v n=\"Value\" t=\"Single\">1000</v>"
+],
+[
+2867424708,
+"<v n=\"Value\" t=\"Single\">500</v>"
+],
+[
+440407611,
+"<v n=\"Value\" t=\"Single\">100</v>"
+],
+[
+2114303691,
+"<v n=\"Value\" t=\"Int16\">1</v>"
+],
+[
+1527935698,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-1</v><v n=\"CanonicalName\">\"Element-Meter-ScaleColor\"</v></o></l>"
+],
+[
+3242473866,
+"<v n=\"Value\">true</v>"
+],
+[
+2969766029,
+"<v n=\"Value\">true</v>"
+],
+[
+3645302305,
+"<v n=\"Value\">false</v>"
+],
+[
+904667769,
+"<v n=\"Value\">false</v>"
+],
+[
+2798229494,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+942122628,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+3057670479,
+"<v n=\"Value\">0U</v>"
+],
+[
+4249794590,
+"<v n=\"Value\">0U</v>"
+],
+[
+3675475996,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+993465544,
+"<v n=\"Value\">49</v>"
+],
+[
+743178379,
+"<v n=\"Value\">15</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+2511968087,
+"<v n=\"Value\">\"Zeigerinstrument\"</v>"
+],
+[
+2431819421,
+"<v n=\"Value\">\"INSIDE\"</v>"
+],
+[
+1500670465,
+"<v n=\"Value\">\"%.1f\"</v>"
+],
+[
+533464156,
+"<v n=\"Value\">true</v>"
+],
+[
+3549563837,
+"<v n=\"Value\">\"FIXED\"</v>"
+],
+[
+1937167831,
+"<v n=\"Value\">\"THIN_3D_ARROW\"</v>"
+],
+[
+3357809399,
+"<v n=\"Value\">\"TOP\"</v>"
+],
+[
+4062784938,
+"<v n=\"Value\">\"Element-Meter-Meter180-Blue\"</v>"
+],
+[
+518627256,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+381541060,
+"<v n=\"Value\">true</v>"
+],
+[
+3994970671,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleFont\"><o><v n=\"FontStyle\">0</v><v n=\"AdditionalFontStyle\" t=\"UInt16\">0</v><v n=\"ExplicitColor\">-16777216</v><v n=\"CanonicalName\">\"Font-Standard\"</v><v n=\"FontName\">\"Arial\"</v><v n=\"FontSize\">12</v><v n=\"ScriptIdentification\">0</v><v n=\"DoubleFontSize\" t=\"Double\">0</v><o n=\"NamedColor\" t=\"NamedStyleColor\"><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"Element-Meter-LabelFontColor\"</v></o></o></l>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+],
+[
+2216112,
+"<v n=\"Value\">\"\"</v>"
+]
+],
+"trees": {}
+},
+"Image": {
+"name": "Image",
+"fb": "VisuFbElemImage",
+"rect": true,
+"seen": 57,
+"centre": true,
+"members": [
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2341735680,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-2830136</v><v n=\"CanonicalName\">\"Element-Frame-Color\"</v></o></l>"
+],
+[
+438423234,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-65536</v><v n=\"CanonicalName\">\"Element-Alarm-Frame-Color\"</v></o></l>"
+],
+[
+2678395525,
+"<v n=\"Value\" t=\"Int16\">0</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+4134387352,
+"<v n=\"Value\">\"NONE\"</v>"
+],
+[
+1603690730,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+4253639993,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+2729990903,
+"<v n=\"Value\">0U</v>"
+],
+[
+1213979116,
+"<v n=\"Value\">0U</v>"
+],
+[
+3488306084,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+1999528970,
+"<v n=\"Value\">\"&lt;toggle/tap variable&gt;\"</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+1651471674,
+"<v n=\"Value\">true</v>"
+],
+[
+3549563837,
+"<v n=\"Value\">\"ANISOTROPIC\"</v>"
+],
+[
+3729828405,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleFont\"><o><v n=\"FontStyle\">0</v><v n=\"AdditionalFontStyle\" t=\"UInt16\">0</v><v n=\"ExplicitColor\">-16777216</v><v n=\"CanonicalName\">\"Font-Standard\"</v><v n=\"FontName\">\"Arial\"</v><v n=\"FontSize\">12</v><v n=\"ScriptIdentification\">0</v><v n=\"DoubleFontSize\" t=\"Double\">0</v><o n=\"NamedColor\" t=\"NamedStyleColor\"><v n=\"Color\">-16777216</v><v n=\"CanonicalName\">\"Font-Default-Color\"</v></o></o></l>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3332245745,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+],
+[
+3848356177,
+"<v n=\"Value\">true</v>"
+],
+[
+2338788730,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleColor\"><o><v n=\"Color\">-1</v><v n=\"CanonicalName\">\"White\"</v></o></l>"
+],
+[
+2499261498,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+3210445324,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+2827249010,
+"<v n=\"Value\">\"PS_HOLLOW\"</v>"
+],
+[
+2880254039,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+875576371,
+"<v n=\"Value\">false</v>"
+]
+],
+"trees": {}
+},
+"ComboBoxInteger": {
+"name": "ComboBoxInteger",
+"fb": "VisuFbComboBoxInteger",
+"rect": true,
+"seen": 5,
+"centre": false,
+"members": [
+[
+707399976,
+"<v n=\"Value\" t=\"Int16\">-1</v>"
+],
+[
+1795088690,
+"<v n=\"Value\" t=\"Int16\">-1</v>"
+],
+[
+3929720075,
+"<v n=\"Value\" t=\"Int16\">-1</v>"
+],
+[
+565784572,
+"<v n=\"Value\" t=\"Int16\">-1</v>"
+],
+[
+1182657236,
+"<v n=\"Value\" t=\"Int16\">-1</v>"
+],
+[
+2168378147,
+"<v n=\"Value\" t=\"Int16\">20</v>"
+],
+[
+4063738070,
+"<v n=\"Value\">false</v>"
+],
+[
+1007499258,
+"<v n=\"Value\" t=\"Int16\">0</v>"
+],
+[
+1791101126,
+"<v n=\"Value\" t=\"Int16\">20</v>"
+],
+[
+686910351,
+"<v n=\"Value\">\"STYLE\"</v>"
+],
+[
+2028009121,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+3191134607,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+3218484809,
+"<v n=\"Value\">\"NONE\"</v>"
+],
+[
+2919971128,
+"<v n=\"Value\">\"Arial\"</v>"
+],
+[
+1546705513,
+"<v n=\"Value\" t=\"Int16\">12</v>"
+],
+[
+3398726742,
+"<v n=\"Value\">0U</v>"
+],
+[
+596717991,
+"<v n=\"Value\">0U</v>"
+],
+[
+2814868741,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2812299069,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+494569607,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+3719097617,
+"<v n=\"Value\">0</v>"
+],
+[
+4010712728,
+"<v n=\"Value\">true</v>"
+],
+[
+2703123772,
+"<l n=\"Value\" t=\"ArrayList\" cet=\"NamedStyleFont\"><o><v n=\"FontStyle\">0</v><v n=\"AdditionalFontStyle\" t=\"UInt16\">0</v><v n=\"ExplicitColor\">-16777216</v><v n=\"CanonicalName\">\"Font-Standard\"</v><v n=\"FontName\">\"Arial\"</v><v n=\"FontSize\">12</v><v n=\"ScriptIdentification\">0</v><v n=\"DoubleFontSize\" t=\"Double\">0</v><n n=\"NamedColor\" /></o></l>"
+],
+[
+493260384,
+"<v n=\"Value\">4294967295U</v>"
+],
+[
+135947015,
+"<v n=\"Value\">4278190080U</v>"
+],
+[
+2678395525,
+"<v n=\"Value\">1U</v>"
+],
+[
+2340015797,
+"<v n=\"Value\">\"HCENTER\"</v>"
+],
+[
+2565699834,
+"<v n=\"Value\">\"VCENTER\"</v>"
+],
+[
+390574330,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+571893170,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2114174855,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+397264524,
+"<v n=\"Value\">\"\"</v>"
+],
+[
+2597686782,
+"<v n=\"Value\">false</v>"
+]
+],
+"trees": {}
+}
+}
+}

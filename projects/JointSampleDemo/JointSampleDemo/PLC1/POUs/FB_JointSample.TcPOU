@@ -1,0 +1,100 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_JointSample" Id="{7f3333fb-b491-54da-a5c0-a8ade9dfbe44}" SpecialFunc="None">
+    <Declaration><![CDATA[// 虚拟样本检查：样本编号、质量、过压事件快照、结果交接。
+// 只处理虚拟输入，没有连接设备，不产生任何输出动作，不等同现场固件。
+// 判定约定（测试示例）：读数大于或等于阈值即记录事件；阈值由调用方给出，不在此写死。
+FUNCTION_BLOCK FB_JointSample
+VAR_INPUT
+    NewSample   : BOOL;              // 上升沿表示有一个新样本
+    Sample      : ST_JointSample;
+    OverVoltage : LREAL := 100.0;     // 过压阈值，V
+    StaleCycles : UDINT := 5;        // 连续多少个周期没有新样本算过期
+    ResultAck   : BOOL;              // 接收方已取走结果
+    Reset       : BOOL;
+END_VAR
+VAR_OUTPUT
+    Quality     : E_SampleQuality;
+    Accepted    : ST_JointSample;    // 最近一个被采用的样本
+    GoodCount   : UDINT;             // 被采用的样本数
+    LostCount   : UDINT;             // 按编号推算缺少的样本数
+    BadCount    : UDINT;             // 重复、倒退或无效的样本数
+    ResultReady : BOOL;              // 有一条事件等待取走
+    Event       : ST_JointEvent;     // 事件快照，取走之前不再变化
+    MissedEvent : UDINT;             // 结果没有取走时又满足条件的样本数
+END_VAR
+VAR
+    bNewOld  : BOOL := TRUE;    // 上电时已经为高的信号不算新样本
+    bEdge    : BOOL;
+    nIdle    : UDINT;
+    stNoData : ST_JointSample;
+    stNoEvt  : ST_JointEvent;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[bEdge := NewSample AND NOT bNewOld;
+bNewOld := NewSample;
+
+IF Reset THEN
+    Quality := E_SampleQuality.NoData;
+    Accepted := stNoData;
+    Event := stNoEvt;
+    GoodCount := 0;
+    LostCount := 0;
+    BadCount := 0;
+    MissedEvent := 0;
+    ResultReady := FALSE;
+    nIdle := 0;
+    RETURN;
+END_IF
+
+// 结果交接：接收方确认后才放开快照
+IF ResultReady AND ResultAck THEN
+    ResultReady := FALSE;
+END_IF
+
+IF NOT bEdge THEN
+    IF nIdle < StaleCycles THEN
+        nIdle := nIdle + 1;
+    END_IF
+    IF nIdle >= StaleCycles AND Quality <> E_SampleQuality.NoData THEN
+        Quality := E_SampleQuality.Stale;
+    END_IF
+    RETURN;
+END_IF
+nIdle := 0;
+
+IF NOT Sample.Valid THEN
+    Quality := E_SampleQuality.Invalid;    // 数值不采用，也不当作 0
+    BadCount := BadCount + 1;
+    RETURN;
+END_IF
+IF Sample.SampleId <= Accepted.SampleId THEN
+    Quality := E_SampleQuality.Repeated;
+    BadCount := BadCount + 1;
+    RETURN;
+END_IF
+
+IF Sample.SampleId = Accepted.SampleId + 1 THEN
+    Quality := E_SampleQuality.Good;
+ELSE
+    Quality := E_SampleQuality.Gap;
+    LostCount := LostCount + Sample.SampleId - Accepted.SampleId - 1;
+END_IF
+Accepted := Sample;
+GoodCount := GoodCount + 1;
+
+// 过压事件快照
+IF Sample.BusVoltage >= OverVoltage THEN
+    IF ResultReady OR ResultAck THEN
+        MissedEvent := MissedEvent + 1;    // 上一条还没有交接完，不覆盖
+    ELSE
+        Event.EventId := Event.EventId + 1;
+        Event.Limit := OverVoltage;
+        Event.Sample := Sample;
+        ResultReady := TRUE;
+    END_IF
+END_IF]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

@@ -1,0 +1,259 @@
+"""Files and folders in the registered project folders (@name/...), and opening TwinCAT archives."""
+import os, re, shutil, stat, time, uuid, zipfile
+from pathlib import Path, PurePosixPath
+import common as c
+from lib import fs, outside
+from tools.workspace import touched
+
+PROJECT = {'.sln', '.tsproj', '.plcproj', '.vcxproj', '.splcproj'}
+ARCHIVES = {'.tnzip', '.tszip', '.tpzip', '.zip'}
+NAMES = {'mkdir': '新建文件夹', 'copy': '复制', 'move': '移动/改名', 'trash': '删除（移到回收文件夹）'}
+
+
+@c.tool('file_list', '列出一个文件夹里的文件和子文件夹（所有类型），用于找保存位置、核对移动或删除的结果。path 如 "@d"、"@d/Line1"、"workspace/Line1/_export"。',
+        ('path',), params={'path': c.S('文件夹'), 'filter': c.S('只列名称含这段文字的', 100), 'recursive': c.B('含所有下级，默认 false'),
+                           'max_items': c.I('最多返回条数，默认 200', 1, 2000)}, group='project')
+def file_list(path, filter=None, recursive=False, max_items=200):
+    s = path.replace('\\', '/').strip('/')
+    if s.lower() in fs.AREAS or (s.startswith('@') and '/' not in s):
+        p, rel = fs.base_of(s.lower() if s.lower() in fs.AREAS else s), s
+        if not p.is_dir():
+            raise c.ToolError('FILE_NOT_FOUND', '文件夹不存在：' + s)
+    else:
+        _, p, rel = outside.locate(path)
+    if not p.is_dir():
+        raise c.ToolError('INVALID_ARGS', '这是文件，不是文件夹：' + path)
+    rows, cut = [], False
+    want = (filter or '').lower()
+    for at, dirs, files in os.walk(p):
+        here = Path(at)
+        dirs[:] = sorted(d for d in dirs if not fs.linked(here / d))
+        for n, is_dir in [(d, True) for d in dirs] + [(f, False) for f in sorted(files)]:
+            if want and want not in n.lower():
+                continue
+            if len(rows) >= max_items:
+                cut = True
+                break
+            inner = (here / n).relative_to(p).as_posix()
+            row = {'path': rel + '/' + inner, 'type': 'folder' if is_dir else 'file'}
+            if not is_dir:
+                st = os.lstat(here / n)
+                row.update(bytes=st.st_size, modified=time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(st.st_mtime)))
+            rows.append(row)
+        if cut or not recursive:
+            break
+    return {'folder': rel, 'real_path': str(p), 'items': rows, 'truncated': cut}
+
+
+def _inside_project(area, p):
+    """The folder above p (within the root) that holds a project file, so that p is a part of that project."""
+    base = fs.base_of(area)
+    for d in p.parents:
+        if not d.is_relative_to(base):
+            return None
+        if any(f.suffix.lower() in PROJECT for f in d.iterdir()):
+            return d
+        if d == base:
+            return None
+
+
+def _tree(p):
+    """All files and folders below p; refuses links."""
+    out = []
+    for at, dirs, files in os.walk(p):
+        for n in dirs + files:
+            f = Path(at) / n
+            if fs.linked(f):
+                raise c.ToolError('PATH_NOT_ALLOWED', '文件夹中有链接，不处理：' + str(f))
+            out.append(f)
+    return out
+
+
+def _copy(src, dst):
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_file():
+        return outside.copy_file(src, dst)
+    found = _tree(src)
+    dst.mkdir()                                              # fails if it appeared in the meantime
+    for f in found:
+        t = dst / f.relative_to(src)
+        if f.is_dir():
+            t.mkdir(parents=True, exist_ok=True)
+        else:
+            t.parent.mkdir(parents=True, exist_ok=True)
+            outside.copy_file(f, t)
+
+
+def _plan(action, item, allow_project):
+    path = item['path']
+    if action == 'mkdir':
+        p, rel = outside.folder(path)
+        if p.exists():
+            raise c.ToolError('OBJECT_EXISTS', '文件夹已存在：' + rel)
+        return {'path': rel, '_to': p}
+    area, src, rel = outside.locate(path)
+    if action != 'copy':
+        outside.writable(area, src, rel)
+        inner = rel.lower().split('/')
+        if inner[1:] == [outside.TRASH] or (action == 'trash' and inner[1] == outside.TRASH):
+            raise c.ToolError('PATH_NOT_ALLOWED', '已经在回收文件夹里：' + rel, '要彻底删除，请用户在资源管理器中自己删除；要恢复用 action="move"')
+        home = None if allow_project or inner[1] == outside.TRASH else _inside_project(area, src)
+        if home:
+            raise c.ToolError('PROJECT_FILE', f'这是工程的一部分：{rel}（{home} 里有工程文件）。单独移动或删除会让工程找不到它',
+                              'PLC 对象用 plc_rename_object、plc_remove_object（先检出副本，再写回）；要移动整个工程就给工程文件夹；确认与工程无关时 allow_project_files=true')
+    if action == 'trash':
+        return {'path': rel, '_from': src, '_area': area}
+    to = item.get('to')
+    if not to:
+        raise c.ToolError('INVALID_ARGS', action + ' 需要 to', 'to 以 / 结尾表示放进这个文件夹，否则就是新的完整名称')
+    if to.replace('\\', '/').endswith('/') or re.fullmatch(r'@[A-Za-z0-9_]+', to):
+        to = to.replace('\\', '/').rstrip('/') + '/' + src.name
+    area2, dst, rel2 = outside.locate(to, must_exist=False)
+    outside.writable(area2, dst, rel2)
+    outside.writable_folder(area2, dst.parent, rel2.rpartition('/')[0])
+    same = action == 'move' and dst.exists() and dst.samefile(src) and rel != rel2      # only capitals change
+    if os.path.lexists(dst) and not same:
+        raise c.ToolError('OBJECT_EXISTS', '目标已存在：' + rel2, '换一个名称，或先把旧的移走；不会覆盖')
+    if src.is_dir() and not same and dst.resolve().is_relative_to(src.resolve()):
+        raise c.ToolError('INVALID_ARGS', '不能把文件夹放进它自己里面：' + rel2)
+    if src.is_dir() and (action == 'copy' or area != area2):
+        _tree(src)
+    return {'path': rel, 'to': rel2, '_from': src, '_to': dst, '_area': area, '_area2': area2}
+
+
+def _do(action, r):
+    if action == 'mkdir':
+        r['_to'].mkdir(parents=True)
+    elif action == 'copy':
+        _copy(r['_from'], r['_to'])
+    elif action == 'move' and r['_area'] == r['_area2']:
+        r['_to'].parent.mkdir(parents=True, exist_ok=True)
+        os.rename(r['_from'], r['_to'])
+    else:
+        if action == 'move':                                 # another root, maybe another disk: copy, then keep the original in the trash
+            _copy(r['_from'], r['_to'])
+        box = outside.trash_place(r['_area'], r['_from'])
+        box.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(r['_from'], box)
+        r['original_in_trash' if action == 'move' else 'moved_to'] = r['_area'] + '/' + box.relative_to(fs.base_of(r['_area'])).as_posix()
+
+
+@c.tool('file_manage', '在已登记的工程目录（@名称/…）里管理文件和文件夹：mkdir 新建文件夹，copy 复制，move 移动或改名，trash 删除（移到同一目录的 _tcmcp_trash，可以再 move 回来）。'
+        '不覆盖已有文件。copy 的来源也可以是 workspace/、projects/、evidence/。一次最多 100 项，全部检查通过后离线机只弹一次确认窗。先用 dry_run=true 看计划。',
+        ('action', 'items'),
+        params={'action': c.S('操作', enum=tuple(NAMES)),
+                'items': c.A(c.O({'path': c.S('要处理的文件或文件夹；mkdir 时是新文件夹', 400),
+                                  'to': c.S('copy/move 的目标，如 @d/Backup/（以 / 结尾：放进该文件夹）或 @d/Line1_old（新名称）', 400)}, ('path',)), '要处理的项', 100),
+                'dry_run': c.B('只检查并返回计划，默认 false'),
+                'allow_project_files': c.B('允许移动或删除工程文件夹内部的文件，默认 false；只用于确认与工程无关的文件')},
+        group='workspace', readonly=False, destructive=True)
+def file_manage(action, items, dry_run=False, allow_project_files=False):
+    if not items:
+        raise c.ToolError('INVALID_ARGS', 'items 不能为空')
+    outside.allowed()
+    rows = [_plan(action, i, allow_project_files) for i in items]
+    froms = [r['_from'].resolve() for r in rows if '_from' in r]
+    tos = [str(r['_to']).lower() for r in rows if '_to' in r]
+    nested = action != 'copy' and any(a != b and a.is_relative_to(b) for a in froms for b in froms)
+    if len(set(tos)) < len(tos) or (action != 'copy' and len(set(froms)) < len(froms)) or nested:
+        raise c.ToolError('INVALID_ARGS', '同一次调用里有重复或互相包含的项', '去掉重复的；整个文件夹只给一次')
+    show = lambda r: {k: v for k, v in r.items() if k[0] != '_'}
+    if dry_run:
+        return {'action': action, 'dry_run': True, 'plan': [show(r) for r in rows], 'next': '用户同意后去掉 dry_run 执行；离线机会弹窗确认'}
+    lines = [str(r.get('_from', r.get('_to'))) + (f'\n    → {r["_to"]}' if '_from' in r and '_to' in r else '') for r in rows]
+    c.confirm(NAMES[action], f'{NAMES[action]} {len(rows)} 项：\n' + '\n'.join(lines[:12]) + (f'\n…… 另有 {len(lines) - 12} 项' if len(lines) > 12 else ''))
+    done = []
+    for r in rows:
+        try:
+            _do(action, r)
+        except (OSError, c.ToolError) as e:
+            why = e.error if isinstance(e, c.ToolError) else str(e)
+            raise c.ToolError('FILE_LOCKED' if isinstance(e, PermissionError) else 'WRITE_FAILED', f'{r["path"]} 没有完成：{why[:200]}',
+                              '关闭正在使用它的程序（XAE、资源管理器预览）后，只重试没有完成的项；目标处可能留有不完整的文件夹，先用 file_list 查看',
+                              done=[show(x) for x in done], failed=show(r), not_started=len(rows) - len(done) - 1)
+        done.append(r)
+    return {'action': action, 'done': [show(r) for r in done], 'count': len(done)}
+
+
+# ------------------------------------------------------------------ archives
+def _entries(z):
+    """[(ZipInfo, parts)] of the files, or an error for anything that could leave the folder or fill the disk."""
+    lim = c.settings()['limits']
+    out, seen, total = [], set(), 0
+    for i in z.infolist():
+        name = i.filename.replace('\\', '/')
+        if name.endswith('/'):
+            continue
+        parts = PurePosixPath(name).parts
+        bad = not parts or name.startswith('/') or any(a in ('.', '..') or ':' in a or a[-1] in ' .' or a[0] == ' ' or fs.RESERVED.match(a) or outside.ODD.search(a) for a in parts)
+        if bad or stat.S_ISLNK(i.external_attr >> 16):
+            raise c.ToolError('UNSAFE_ARCHIVE', '归档中有不安全的路径，没有解压：' + name[:200])
+        if i.flag_bits & 1:
+            raise c.ToolError('UNSUPPORTED', '归档有密码，没有解压', '请用户在 XAE 中打开')
+        if name.lower() in seen:
+            raise c.ToolError('UNSAFE_ARCHIVE', '归档中有重复的文件名：' + name[:200])
+        seen.add(name.lower())
+        total += i.file_size
+        out.append((i, parts))
+    if len(out) > lim['checkout_max_files'] or total > lim['checkout_max_mib'] * 1048576:
+        raise c.ToolError('FILE_TOO_LARGE', f'归档过大：{len(out)} 个文件，{total // 1048576} MiB', '调整 settings.json 的 limits')
+    return out
+
+
+@c.tool('project_open_archive', '把 TwinCAT 归档解压成新的工作副本：.tnzip（整个方案）、.tszip（TwinCAT 项目）、.tpzip（PLC 工程）或工程 .zip。来源可以是 @目录、projects/、evidence/ 或 workspace/，原归档不改。',
+        ('file',), params={'file': c.S('归档文件，如 @d/Backup/Line1.tnzip', 400),
+                           'name': c.S('工作副本名称', 60, pattern=r'[A-Za-z0-9][A-Za-z0-9_\-]*'),
+                           'make_sln': c.B('归档里没有 .sln 且只有一个 .tsproj 时，生成一个最简单的 .sln，默认 false')},
+        group='workspace', readonly=False)
+def open_archive(file, name=None, make_sln=False):
+    _, src, rel = fs.resolve(file, kinds=ARCHIVES)
+    name = name or re.sub(r'[^A-Za-z0-9_\-]', '_', src.stem).lstrip('_-')[:36] + time.strftime('_%Y%m%d_%H%M%S')
+    name = name.lstrip('_-')
+    ws = fs.AREAS['workspace']
+    ws.mkdir(exist_ok=True)
+    dest = ws / name
+    if os.path.lexists(dest):
+        raise c.ToolError('OBJECT_EXISTS', '工作副本已存在：workspace/' + name, '换一个 name')
+    tmp = ws / ('_unpack_' + uuid.uuid4().hex[:8])
+    try:
+        with zipfile.ZipFile(src) as z:
+            found = _entries(z)
+            if not any(PurePosixPath(p[-1]).suffix.lower() in PROJECT for _, p in found):
+                raise c.ToolError('NOT_A_PROJECT', '归档里没有 TwinCAT 工程文件（.sln/.tsproj/.plcproj）')
+            for i, parts in found:
+                to = tmp.joinpath(*parts)
+                to.parent.mkdir(parents=True, exist_ok=True)
+                left = i.file_size
+                with z.open(i) as f, open(to, 'xb') as o:
+                    while block := f.read(1 << 20):
+                        left -= len(block)
+                        if left < 0:
+                            raise c.ToolError('UNSAFE_ARCHIVE', '归档中文件的实际大小与记录不符：' + i.filename[:200])
+                        o.write(block)
+        os.rename(tmp, dest)
+    except (zipfile.BadZipFile, NotImplementedError, EOFError) as e:
+        raise c.ToolError('UNSUPPORTED', '不能按 ZIP 格式读取这个归档：' + str(e)[:150], '文件可能损坏或格式不同；请用户在 XAE 中用 File > Open 打开')
+    except (OSError, RuntimeError) as e:
+        raise c.ToolError('WRITE_FAILED', '解压没有完成，没有留下工作副本：' + str(e)[:200])
+    finally:
+        if tmp.exists():
+            shutil.rmtree(tmp, ignore_errors=True)
+    find = lambda ext: sorted(f for f in dest.rglob('*' + ext) if f.suffix.lower() == ext)
+    slns, ts, plc = find('.sln'), find('.tsproj'), find('.plcproj')
+    made = False
+    if not slns and len(ts) == 1 and make_sln:
+        t = ts[0].relative_to(dest)
+        sln = dest / (ts[0].stem + '.sln')
+        sln.write_text('\r\nMicrosoft Visual Studio Solution File, Format Version 12.00\r\n'
+                       'Project("{B1E792BE-AA5F-4E3C-8C82-674BF9C0715B}") = "%s", "%s", "{%s}"\r\nEndProject\r\nGlobal\r\nEndGlobal\r\n'
+                       % (ts[0].stem, str(t).replace('/', '\\'), str(uuid.uuid4()).upper()), encoding='utf-8-sig', newline='')
+        slns, made = [sln], True
+    touched()
+    out = {'workspace': 'workspace/' + name, 'source': rel, 'files': len(found), 'solutions': [fs.rel_of(x) for x in slns],
+           'tsproj': [fs.rel_of(x) for x in ts], 'plcproj': [fs.rel_of(x) for x in plc]}
+    if made:
+        out['sln_generated'] = '这个 .sln 由本服务生成，没有在真实 XAE 中验证；打不开时请用户在 XAE 中用 File > Open 打开原归档'
+    out['next'] = 'xae_open + xae_build 编译确认' if slns else \
+        '没有 .sln：只读分析和改代码可直接用上面的 .tsproj/.plcproj；要在 XAE 中打开，' + \
+        ('用 make_sln=true 重新解压到另一个 name' if len(ts) == 1 else '先打开一个方案，再用 xae_import_item 导入 .plcproj 或 .tpzip')
+    return out

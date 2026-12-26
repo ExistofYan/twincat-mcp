@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_Axis" Id="{C7E5E0CC-DDDD-46E7-38F9-00000000000D}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_Axis
+VAR_INPUT
+    bEnable   : BOOL;
+    fTarget   : LREAL;
+END_VAR
+VAR_OUTPUT
+    bInPos    : BOOL;
+    stData    : ST_AxisData;
+END_VAR
+VAR
+    fStep     : LREAL := 1.0;
+    tSettle   : TON;
+    nUnused   : INT;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF bEnable THEN
+    stData.fPosition := stData.fPosition + F_Clamp(fTarget - stData.fPosition, -fStep, fStep);
+END_IF
+tSettle(IN := ABS(fTarget - stData.fPosition) < 0.001, PT := T#200MS);
+bInPos := tSettle.Q;]]></ST>
+    </Implementation>
+    <Method Name="M_Reset" Id="{B6D4F1DD-EEEE-47F8-490A-00000000000E}">
+      <Declaration><![CDATA[METHOD M_Reset : BOOL
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[stData.fPosition := 0;
+stData.bHomed := FALSE;
+M_Reset := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <Action Name="A_Log" Id="{A5C302EE-FFFF-4809-5A1B-00000000000F}">
+      <Implementation>
+        <ST><![CDATA[stData.fVelocity := fStep;]]></ST>
+      </Implementation>
+    </Action>
+    <LineIds Name="FB_Axis">
+      <LineId Id="3" Count="4" />
+    </LineIds>
+    <LineIds Name="FB_Axis.M_Reset">
+      <LineId Id="3" Count="2" />
+    </LineIds>
+  </POU>
+</TcPlcObject>

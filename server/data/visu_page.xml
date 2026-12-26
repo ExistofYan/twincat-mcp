@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="@VER@">
+  <Visu Name="@NAME@" Id="{@G0@}">
+    <XmlArchive>
+      <Data>
+        <o xml:space="preserve" t="VisualObject">
+          <n n="LastVisuLanguageModelEntry" />
+          <v n="UniqueIdGenerator">"3"</v>
+          <o n="VisualElemList" t="VisualElemList">
+            <l n="VisualElementList" t="VisualElemCollection" />
+            <v n="BackgroundBitmapId">""</v>
+            <v n="BackgroundColor">16777215</v>
+            <o n="Background" t="BackgroundSettings">
+              <n n="BgGradient" />
+              <n n="BgNamedColor" />
+              <v n="BgBmpId">""</v>
+              <v n="BgUseBmp">false</v>
+              <v n="BgColor">false</v>
+              <v n="BgUseColor">16777215</v>
+              <v n="BgUseGradient">false</v>
+            </o>
+          </o>
+          <o n="GeneratedLMMDescriptions" t="GeneratedLanguageModelEntriesData">
+            <o n="GeneratedVisuFbDescription" t="GenericFbDescription">
+              <d n="FbMethods" t="CaseInsensitiveHashtable" ckt="String" cvt="Guid">
+                <v>ContainsPoint</v>
+                <v>@G1@</v>
+                <v>Destruct</v>
+                <v>@G2@</v>
+                <v>ElementInfo</v>
+                <v>@G3@</v>
+                <v>FB_Exit</v>
+                <v>@G4@</v>
+                <v>FB_Reinit</v>
+                <v>@G5@</v>
+                <v>GetClientData</v>
+                <v>@G6@</v>
+                <v>GetDialogInterface</v>
+                <v>@G7@</v>
+                <v>GetDialogInterfaceSize</v>
+                <v>@G8@</v>
+                <v>GetElementArray</v>
+                <v>@G9@</v>
+                <v>GetElementIdArray</v>
+                <v>@G10@</v>
+                <v>GetInitializeVersion</v>
+                <v>@G11@</v>
+                <v>GetInstance</v>
+                <v>@G12@</v>
+                <v>GetLocalUsergroup</v>
+                <v>@G13@</v>
+                <v>GetName</v>
+                <v>@G14@</v>
+                <v>GetNamespace</v>
+                <v>@G15@</v>
+                <v>GetResult</v>
+                <v>@G16@</v>
+                <v>GetSize</v>
+                <v>@G17@</v>
+                <v>GetSurroundingRect</v>
+                <v>@G18@</v>
+                <v>GetText</v>
+                <v>@G19@</v>
+                <v>GetTextProperties</v>
+                <v>@G20@</v>
+                <v>GetTooltip</v>
+                <v>@G21@</v>
+                <v>GetTranslator</v>
+                <v>@G22@</v>
+                <v>GetUpdateRects</v>
+                <v>@G23@</v>
+                <v>HandleInput</v>
+                <v>@G24@</v>
+                <v>HasInputAccess</v>
+                <v>@G25@</v>
+                <v>HasInputAccessIntern</v>
+                <v>@G26@</v>
+                <v>HasVisibilityAccess</v>
+                <v>@G27@</v>
+                <v>HasVisibilityAccessIntern</v>
+                <v>@G28@</v>
+                <v>Initialize</v>
+                <v>@G29@</v>
+                <v>IsAntialiasingInactive</v>
+                <v>@G30@</v>
+                <v>Paint</v>
+                <v>@G31@</v>
+                <v>SetClientData</v>
+                <v>@G32@</v>
+                <v>SetDialogInterface</v>
+                <v>@G33@</v>
+                <v>SetResult</v>
+                <v>@G34@</v>
+                <v>SetStaticState</v>
+                <v>@G35@</v>
+                <v>SetVisuFlagsInternal</v>
+                <v>@G36@</v>
+                <v>Update</v>
+                <v>@G37@</v>
+              </d>
+              <v n="FbName">"NotImportant"</v>
+              <v n="FbGuid">{@G0@}</v>
+            </o>
+            <v n="GeneratedGlobalVisuVarsGuid">{@G38@}</v>
+            <v n="GeneratedGlobalTheVisuVarlistGuid">{@G39@}</v>
+            <v n="GeneratedGlobalVisuConstants">{@G40@}</v>
+            <d n="GeneratedAllElementsEntries" t="Hashtable" />
+            <o n="VisuRegDesc" t="GenericFbDescription">
+              <d n="FbMethods" t="CaseInsensitiveHashtable" ckt="String" cvt="Guid">
+                <v>FB_Exit</v>
+                <v>@G41@</v>
+                <v>FB_Init</v>
+                <v>@G42@</v>
+                <v>FB_Reinit</v>
+                <v>@G43@</v>
+              </d>
+              <v n="FbName">"NotImportant"</v>
+              <v n="FbGuid">{@G44@}</v>
+            </o>
+            <v n="VisuRegisterGvl">{@G45@}</v>
+            <n n="SettingsPou" />
+            <n n="MemManPou" />
+            <o n="InputsPou" t="GenericFbDescription">
+              <d n="FbMethods" t="CaseInsensitiveHashtable" ckt="String" cvt="Guid">
+                <v>abstrGetDefaultCursor</v>
+                <v>@G46@</v>
+                <v>ExecuteDialogClosed</v>
+                <v>@G47@</v>
+                <v>ExecuteKeyDown</v>
+                <v>@G48@</v>
+                <v>ExecuteKeyUp</v>
+                <v>@G49@</v>
+                <v>ExecuteLooseCapture</v>
+                <v>@G50@</v>
+                <v>ExecuteMouseClick</v>
+                <v>@G51@</v>
+                <v>ExecuteMouseDblClick</v>
+                <v>@G52@</v>
+                <v>ExecuteMouseDown</v>
+                <v>@G53@</v>
+                <v>ExecuteMouseEnter</v>
+                <v>@G54@</v>
+                <v>ExecuteMouseLeave</v>
+                <v>@G55@</v>
+                <v>ExecuteMouseMove</v>
+                <v>@G56@</v>
+                <v>ExecuteMouseUp</v>
+                <v>@G57@</v>
+                <v>GetElementInfo</v>
+                <v>@G58@</v>
+                <v>Initialize</v>
+                <v>@G59@</v>
+              </d>
+              <v n="FbName">"NotImportant"</v>
+              <v n="FbGuid">{@G60@}</v>
+            </o>
+            <v n="DialogDut">{@G61@}</v>
+          </o>
+          <v n="LastUsedIdForIdentifier">0</v>
+          <o n="TextDocument" t="TextDocument">
+            <a n="TextLines" cet="TextLine">
+              <o>
+                <v n="Id">2L</v>
+                <n n="Tag" />
+                <v n="Text">"VAR_IN_OUT"</v>
+              </o>
+              <o>
+                <v n="Id">3L</v>
+                <n n="Tag" />
+                <v n="Text">"	"</v>
+              </o>
+              <o>
+                <v n="Id">1L</v>
+                <n n="Tag" />
+                <v n="Text">"END_VAR"</v>
+              </o>
+            </a>
+          </o>
+          <v n="GvlCreated">false</v>
+          <n n="LMEntry" />
+          <v n="ProfileCompatibilityId">4140216668L</v>
+          <v n="LMVerMinor">0</v>
+          <v n="LMVerMajor">1</v>
+          <o n="Hotkeys" t="HotkeyConfiguration">
+            <v n="IdMin">481037385728L</v>
+            <v n="IdMax">549755813887L</v>
+            <v n="Id">481037385728L</v>
+            <v n="IdMask">549754765312L</v>
+            <v n="IdStep">1048576L</v>
+            <l2 n="Inputs" />
+          </o>
+          <o n="VisuSizeManager" t="VisualObjectSizeManager">
+            <d2 n="Size" ckt="Int32" cvt="VisualObjectSize">
+              <v>0</v>
+              <o>
+                <v n="Width">0</v>
+                <v n="Height">0</v>
+              </o>
+              <v>1</v>
+              <o>
+                <v n="Width">0</v>
+                <v n="Height">0</v>
+              </o>
+            </d2>
+            <v n="Version">1</v>
+          </o>
+        </o>
+      </Data>
+      <TypeList>
+        <Type n="BackgroundSettings">{1038f12c-dd4b-4f96-87a3-a350fe8f3552}</Type>
+        <Type n="Boolean">System.Boolean</Type>
+        <Type n="CaseInsensitiveHashtable">{7df88604-7ac5-4e36-91c4-55e4fdad3e68}</Type>
+        <Type n="GeneratedLanguageModelEntriesData">{703465dc-4679-4ff2-bcc3-c57d0a204da3}</Type>
+        <Type n="GenericFbDescription">{40d6dd8d-dfd0-493a-8e29-c9a35e1e6539}</Type>
+        <Type n="Guid">System.Guid</Type>
+        <Type n="Hashtable">System.Collections.Hashtable</Type>
+        <Type n="HotkeyConfiguration">{6b108d46-58af-4e41-a3f4-174d8f160cc4}</Type>
+        <Type n="Int32">System.Int32</Type>
+        <Type n="Int64">System.Int64</Type>
+        <Type n="String">System.String</Type>
+        <Type n="TextDocument">{f3878285-8e4f-490b-bb1b-9acbb7eb04db}</Type>
+        <Type n="TextLine">{a5de0b0b-1cb5-4913-ac21-9d70293ec00d}</Type>
+        <Type n="VisualElemCollection">{ef9d0b20-c96e-48db-b361-2ded4063150e}</Type>
+        <Type n="VisualElemList">{f285c9a3-7019-446b-b98c-ccec3a0af8fa}</Type>
+        <Type n="VisualObject">{f18bec89-9fef-401d-9953-2f11739a6808}</Type>
+        <Type n="VisualObjectSize">{6ad3e88f-aee2-4766-a7ea-a8790037ef51}</Type>
+        <Type n="VisualObjectSizeManager">{5f612b0e-b404-455f-8177-27864e9f5332}</Type>
+      </TypeList>
+    </XmlArchive>
+  </Visu>
+</TcPlcObject>

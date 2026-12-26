@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1"><POU Name="DemoCounter" Id="{A2A536A6-EF3D-46E2-8B50-8ABE345AC9D2}">
+<Declaration><![CDATA[PROGRAM DemoCounter
+VAR
+    nCount : UINT := 0;
+    bReset : BOOL;
+END_VAR]]></Declaration>
+<Implementation><ST><![CDATA[IF bReset OR nCount >= 100 THEN
+    nCount := 0;
+ELSE
+    nCount := nCount + 1;
+END_IF;]]></ST></Implementation>
+</POU></TcPlcObject>

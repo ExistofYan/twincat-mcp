@@ -1,0 +1,85 @@
+"""Receipts for long work, and the answer to "why did that take so long?"."""
+import common as c
+from lib import diag, jobs, winobs
+
+JOB_TOOLS = ('motion_project', 'xae_open', 'xae_build', 'plc_change', 'plc_autofix', 'plc_check_all', 'plc_static_analysis', 'tc_new_project',
+             'tc_save_archive', 'plc_save_library', 'project_checkout', 'st_test', 'build_test_copy', 'run_regression')
+
+
+@c.tool('job', '长任务收据：submit 提交（必须给 request_key），wait 等待并看进度，result 取结果，list 列出，cancel 取消（运行中的在当前步骤结束或等待 XAE 时停下）。同一 request_key 重复提交只执行一次；失败或取消后要用同一个 key 再做时加 retry=true；客户端超时或断线后用它找回结果，不要重做。',
+        ('action',), params={'action': c.S('submit/wait/result/list/cancel', enum=('submit', 'wait', 'result', 'list', 'cancel')),
+                             'tool': c.S('submit：要执行的工具，可用 ' + ' '.join(JOB_TOOLS), 60), 'args': c.O({}, (), '该工具的参数', extra=True),
+                             'request_key': c.S('submit：本次工作的唯一标识，重试时保持不变', 80, pattern=r'[A-Za-z0-9_.:\-]{6,80}'),
+                             'retry': c.B('submit：这个 key 上次失败或被取消，重新执行，默认 false'),
+                             'handle': c.S('任务号', 20), 'wait_s': c.I('wait：最多等几秒，默认 25', 0, 60)},
+        group='project', readonly=False)
+def job(action, tool=None, args=None, request_key=None, handle=None, wait_s=25, retry=False):
+    if action == 'list':
+        return {'jobs': jobs.listing()}
+    if action == 'submit':
+        if not tool or not request_key:
+            raise c.ToolError('INVALID_ARGS', 'submit 需要 tool 和 request_key')
+        if tool not in JOB_TOOLS or tool not in c.visible():
+            raise c.ToolError('INVALID_ARGS', '不能作为任务提交：' + tool, '可用：' + ' '.join(t for t in JOB_TOOLS if t in c.visible()))
+        args = args or {}
+        problem = c.validate(c.visible()[tool][0]['inputSchema'], args)
+        if problem:
+            raise c.ToolError('INVALID_ARGS', problem, '用 twincat_describe 查看参数格式')
+        from transport.http_mcp import run_tool
+        j = jobs.submit(tool, args, request_key, run_tool, retry)
+        return dict(jobs.view(j['handle'], result=j['state'] in ('done', 'failed')), existing=j['existing'],
+                    next='job(action="wait", handle=…) 查看进度')
+    if not handle:
+        raise c.ToolError('INVALID_ARGS', action + ' 需要 handle')
+    if action == 'cancel':
+        return jobs.cancel(handle)
+    out = jobs.view(handle, result=action == 'result', wait_s=wait_s if action == 'wait' else 0)
+    if action == 'wait' and out['state'] not in ('queued', 'running'):
+        out['next'] = 'job(action="result") 取结果'
+    return out
+
+
+ADVICE = {'xae_queue': '多个请求在排队等同一个 XAE：等上一个完成再发下一个，或合并成一次 plc_change',
+          'xae_open': '重新加载工程：把多处修改合并成一次 plc_change，只加载一次', 'xae_start': '启动或连接 XAE：保持 XAE 打开可省去',
+          'xae_build': 'XAE 自己的编译时间：合并修改减少编译次数；不要每次 clean', 'worker_start': '启动 PowerShell 工作进程：只应出现一次，反复出现说明它在退出',
+          'wait_xae_starting': '等待正在启动的 XAE', 'xae_instances': '查找已打开的 XAE'}
+LIFE = {'worker_started', 'worker_ended', 'xae_seen', 'xae_exited', 'xae_launch_requested', 'xae_launched', 'xae_attached',
+        'xae_closed_by_user', 'xae_no_answer', 'window_hidden', 'window_minimized', 'window_visible', 'window_busy', 'window_dialog',
+        'window_off_screen', 'window_no_window', 'window_restore', 'solution_open', 'solution_reload', 'solution_in_place',
+        'project_load_failed', 'project_load_recovered', 'xae_replaced', 'xae_died', 'sync_fallback', 'duplicate_call_joined'}
+
+
+@c.tool('why_slow', '解释“上次为什么这么慢/窗口为什么消失”：最慢的步骤排名（等人确认的时间单独列出）、是否重复启动或重新加载、XAE 与窗口时间线、现在卡在哪里、接下来怎么恢复。',
+        params={'last': c.I('只看最近几次调用，默认 20', 1, 300)}, group='project')
+def why_slow(last=20):
+    rows = [r for r in diag.calls(last) if r['tool'] not in ('why_slow', 'job')]
+    ev = diag.events(LIFE, 200)
+    n = lambda k: sum(1 for e in ev if e['event'] == k)
+    worst = max(rows, key=lambda r: r['seconds'] - r['human_seconds'], default=None)
+    out = {'slowest_call': None, 'phase_ranking': diag.slowest(), 'running_now': [a for a in diag.active() if a['tool'] != 'why_slow'],
+           'counts': {'worker_starts': n('worker_started'), 'xae_launches': n('xae_launch_requested'), 'xae_attached': n('xae_attached'),
+                      'solution_reloads': n('solution_reload'), 'in_place_updates': n('solution_in_place'),
+                      'window_hidden': n('window_hidden'), 'xae_exits': n('xae_exited')},
+           'timeline': ev[-40:], 'observable': winobs.snapshot() is not None}
+    if worst:
+        phases = sorted(((k, v) for k, v in worst['phases'].items()), key=lambda x: -x[1])
+        out['slowest_call'] = {k: worst[k] for k in ('tool', 'time', 'code', 'seconds', 'human_seconds', 'phases', 'other_seconds')}
+        machine = [(k, v) for k, v in phases if not k.startswith('human_')]
+        if machine:
+            out['slowest_step'] = {'phase': machine[0][0], 'seconds': machine[0][1], 'advice': ADVICE.get(machine[0][0])}
+        if worst['human_seconds'] > worst['seconds'] / 2:
+            out['note'] = '大部分时间在等离线机上的人点确认窗口，不是程序慢'
+    cnt = out['counts']
+    out['repeated_launch'] = cnt['xae_launches'] > 1
+    snap = winobs.snapshot() or []
+    todo = []
+    if any(r['dialogs'] for r in snap):
+        todo.append('XAE 有对话框：请用户在离线机处理，然后再继续')
+    if any(r['state'] == 'hidden' for r in snap):
+        todo.append('窗口被隐藏：调用 xae_show 恢复')
+    if out['running_now']:
+        todo.append('仍有操作在执行：等它完成，不要重复发送')
+    out['next'] = todo or ['没有卡住的操作，可以继续']
+    if not out['observable']:
+        out['note_window'] = '本机不能观察窗口（非 Windows 桌面），窗口状态为未知'
+    return out

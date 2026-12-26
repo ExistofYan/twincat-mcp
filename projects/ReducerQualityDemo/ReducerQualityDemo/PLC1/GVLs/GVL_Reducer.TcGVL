@@ -1,0 +1,15 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <GVL Name="GVL_Reducer" Id="{086237b7-6262-5346-a4aa-5d519c9d110d}">
+    <Declaration><![CDATA[{attribute 'qualified_only'}
+VAR_GLOBAL
+    stSample   : ST_ReducerSample;     // 由上位机或通讯写入，不链接现场 I/O
+    bNewSample : BOOL;                 // 新样本标志
+    bReset     : BOOL;                 // 清零统计
+    eStatus    : E_QualityResult;      // 判定结果
+    fRatio     : LREAL;                // 最近速比
+    bTestRun   : BOOL;                 // 启动 PRG_ReducerTest，默认不运行
+END_VAR
+]]></Declaration>
+  </GVL>
+</TcPlcObject>

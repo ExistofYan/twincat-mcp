@@ -1,0 +1,47 @@
+{
+  "offline_mode": true,
+  "port": 8001,
+  "suggested_client": "192.168.1.20",
+  "preferred_server": "192.168.1.10",
+
+  "local_level": 3,
+  "lan_default_level": 0,
+  "control_available": true,
+  "confirm_timeout_s": 120,
+
+  "xae": {
+    "progids": ["TcXaeShell.DTE.15.0", "TcXaeShell.DTE.17.0"],
+    "visible": true,
+    "confirm_start": true,
+    "close_on_exit": false,
+    "prestart": "reuse",
+    "allow_close": false,
+    "project_template": "",
+    "inplace_edit": true,
+    "busy_wait_s": 45,
+    "silent_mode": "own"
+  },
+  "ads": {
+    "netid": "",
+    "timeout_ms": 3000,
+    "string_encoding": "gbk",
+    "dll": ""
+  },
+  "control": {
+    "write_allow": ["*"],
+    "write_deny": [],
+    "allowed_targets": ["local"],
+    "require_clean_build": true
+  },
+  "project_roots": {},
+  "writeback": {
+    "enabled": true,
+    "require_clean_build": true
+  },
+  "limits": {
+    "max_file_mib": 2,
+    "max_config_mib": 8,
+    "checkout_max_mib": 200,
+    "checkout_max_files": 5000
+  }
+}

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="MAIN" Id="{94B21DFF-0000-491A-6B2C-000000000010}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM MAIN
+VAR
+    eState    : E_State := E_State.Idle;
+    fbAxis    : FB_Axis;
+    tBlink    : TON;
+    nCycles   : UDINT;
+    bReady    : BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[nCycles := nCycles + 1;
+CASE eState OF
+    E_State.Idle:
+        IF GVL_IO.bStart AND GVL_IO.bStop THEN
+            eState := E_State.Running;
+        END_IF
+    E_State.Running:
+        fbAxis(bEnable := TRUE, fTarget := GVL_IO.fSetSpeed);
+        IF NOT GVL_IO.bStop THEN
+            eState := E_State.Idle;
+            fbAxis.M_Reset();
+        END_IF
+END_CASE
+GVL_IO.bLampRun := (eState = E_State.Running) OR tBlink.Q;
+IF bReady = TRUE THEN
+    nCycles := 0;
+END_IF]]></ST>
+    </Implementation>
+    <LineIds Name="MAIN">
+      <LineId Id="3" Count="16" />
+    </LineIds>
+  </POU>
+</TcPlcObject>

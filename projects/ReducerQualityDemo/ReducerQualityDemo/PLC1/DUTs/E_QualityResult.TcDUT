@@ -1,0 +1,16 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="E_QualityResult" Id="{7f912ff4-0e9d-59f9-af49-f391ddf38d14}">
+    <Declaration><![CDATA[{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE E_QualityResult :
+(
+    NoResult := 0,    // 复位后还没有样本
+    Pass     := 1,    // 合格
+    Fail     := 2,    // 不合格
+    Invalid  := 3     // 数据无效，没有做除法
+) INT;
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

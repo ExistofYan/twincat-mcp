@@ -1,0 +1,14 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="ST_ReducerStats" Id="{f1be0f69-3af3-559d-ac9f-2dc8a3eb89a5}">
+    <Declaration><![CDATA[TYPE ST_ReducerStats :
+STRUCT
+    PassCount    : UDINT;    // 合格
+    FailCount    : UDINT;    // 不合格
+    InvalidCount : UDINT;    // 无效
+    IgnoredCount : UDINT;    // 编号重复、倒退或非正数，未参与判定
+END_STRUCT
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

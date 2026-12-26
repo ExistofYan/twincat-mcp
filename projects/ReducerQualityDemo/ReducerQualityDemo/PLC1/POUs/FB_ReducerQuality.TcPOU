@@ -1,0 +1,98 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_ReducerQuality" Id="{7bb52ffe-3936-513f-8d0d-b5a507e23fc4}" SpecialFunc="None">
+    <Declaration><![CDATA[// 减速机速比判定。每个 NewSample 上升沿处理一个样本。
+// 99、101、0.01 是测试示例值，不是公司验收标准。
+FUNCTION_BLOCK FB_ReducerQuality
+VAR_INPUT
+    NewSample  : BOOL;     // 上升沿表示有一个新样本
+    SampleId   : DINT;     // 样本编号
+    Valid      : BOOL;     // 上游数据有效
+    InputRpm   : LREAL;    // 输入转速，r/min
+    OutputRpm  : LREAL;    // 输出转速，r/min
+    ResetStats : BOOL;     // 高电平复位，优先于新样本
+END_VAR
+VAR_OUTPUT
+    Status       : E_QualityResult;    // 最近一个被接受样本的结果
+    LastRatio    : LREAL;              // 最近的速比，无效时为 0
+    RatioValid   : BOOL;               // LastRatio 是否可用
+    Reason       : E_QualityReason;    // 最近一次处理的原因
+    LastSampleId : DINT;               // 最近一个被接受的编号
+    Stats        : ST_ReducerStats;
+END_VAR
+VAR
+    bNewSampleOld : BOOL := TRUE;    // 上电时已经为高的信号不算新样本
+    bEdge         : BOOL;
+    stZero        : ST_ReducerStats;
+END_VAR
+VAR CONSTANT
+    cMinOutputRpm : LREAL := 0.01;
+    cRatioMin     : LREAL := 99.0;
+    cRatioMax     : LREAL := 101.0;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[bEdge := NewSample AND NOT bNewSampleOld;
+bNewSampleOld := NewSample;
+
+// 复位优先：本周期不接受样本。NewSample 若一直为高，要先变低再变高才算新样本。
+IF ResetStats THEN
+    Stats := stZero;
+    LastSampleId := 0;
+    LastRatio := 0.0;
+    RatioValid := FALSE;
+    Status := E_QualityResult.NoResult;
+    Reason := E_QualityReason.ResetDone;
+    RETURN;
+END_IF
+
+IF NOT bEdge THEN
+    RETURN;    // 没有新样本，保持上次结果
+END_IF
+
+// 编号检查：不合规的样本只记录原因，不改变结果
+IF SampleId <= 0 THEN
+    Reason := E_QualityReason.IdNotPositive;
+    Stats.IgnoredCount := Stats.IgnoredCount + 1;
+    RETURN;
+END_IF
+IF SampleId = LastSampleId THEN
+    Reason := E_QualityReason.IdRepeated;
+    Stats.IgnoredCount := Stats.IgnoredCount + 1;
+    RETURN;
+END_IF
+IF SampleId < LastSampleId THEN
+    Reason := E_QualityReason.IdBackward;
+    Stats.IgnoredCount := Stats.IgnoredCount + 1;
+    RETURN;
+END_IF
+
+LastSampleId := SampleId;    // 新编号即使数据无效也已用掉
+
+IF NOT Valid OR ABS(OutputRpm) < cMinOutputRpm THEN
+    LastRatio := 0.0;
+    RatioValid := FALSE;
+    Status := E_QualityResult.Invalid;
+    Stats.InvalidCount := Stats.InvalidCount + 1;
+    IF NOT Valid THEN
+        Reason := E_QualityReason.FlagInvalid;
+    ELSE
+        Reason := E_QualityReason.OutputTooSmall;
+    END_IF
+    RETURN;
+END_IF
+
+LastRatio := ABS(InputRpm / OutputRpm);
+RatioValid := TRUE;
+IF LastRatio >= cRatioMin AND LastRatio <= cRatioMax THEN
+    Status := E_QualityResult.Pass;
+    Reason := E_QualityReason.InRange;
+    Stats.PassCount := Stats.PassCount + 1;
+ELSE
+    Status := E_QualityResult.Fail;
+    Reason := E_QualityReason.OutOfRange;
+    Stats.FailCount := Stats.FailCount + 1;
+END_IF]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

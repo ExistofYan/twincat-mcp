@@ -1,0 +1,17 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <GVL Name="GVL_Joint" Id="{89e537f1-e4a2-5aba-807a-432ad7678a9b}">
+    <Declaration><![CDATA[{attribute 'qualified_only'}
+// 虚拟输入，由测试程序或人工写入；没有映射到任何 IO
+VAR_GLOBAL
+    bNewSample : BOOL;
+    stSample   : ST_JointSample;
+    fLimit     : LREAL := 100.0;    // 过压阈值 [V]
+    bAck       : BOOL;
+    bReset     : BOOL;
+    stEvent    : ST_JointEvent;
+    bReady     : BOOL;
+END_VAR
+]]></Declaration>
+  </GVL>
+</TcPlcObject>

@@ -1,0 +1,14 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="ST_ReducerSample" Id="{b18125c1-22e0-574f-9ec2-c7032bcc1204}">
+    <Declaration><![CDATA[TYPE ST_ReducerSample :
+STRUCT
+    SampleId  : DINT;     // 严格递增的正整数
+    Valid     : BOOL;     // 上游数据有效标志
+    InputRpm  : LREAL;    // 输入转速，r/min
+    OutputRpm : LREAL;    // 输出转速，r/min，允许为负（反向）
+END_STRUCT
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

@@ -1,0 +1,18 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="E_SampleQuality" Id="{3450f431-fd84-508a-b0bb-fa510c603804}">
+    <Declaration><![CDATA[{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE E_SampleQuality :
+(
+    NoData   := 0,    // 还没有样本
+    Good     := 1,    // 新样本，编号连续
+    Gap      := 2,    // 新样本，但前面缺了编号
+    Repeated := 3,    // 编号重复或倒退，没有采用
+    Invalid  := 4,    // 上游标记无效，数值没有采用
+    Stale    := 5     // 超过规定周期没有新样本
+) INT;
+END_TYPE
+]]></Declaration>
+  </DUT>
+</TcPlcObject>

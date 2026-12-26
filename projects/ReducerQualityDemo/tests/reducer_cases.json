@@ -1,0 +1,825 @@
+{
+ "fb": "FB_ReducerQuality",
+ "cycle_ms": 10,
+ "note": "冻结的验收用例，来自需求说明；数值为测试示例，不是公司标准",
+ "cases": [
+  {
+   "id": "01",
+   "title": "复位后全部为 0",
+   "continue": false,
+   "steps": [
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 0,
+      "Valid": false,
+      "InputRpm": 0,
+      "OutputRpm": 0,
+      "ResetStats": true
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "NoResult",
+      "Reason": "ResetDone",
+      "LastRatio": 0.0,
+      "RatioValid": false,
+      "Stats.PassCount": 0,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 0
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 0,
+      "Valid": false,
+      "InputRpm": 0,
+      "OutputRpm": 0,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "NoResult",
+      "Reason": "ResetDone",
+      "LastRatio": 0.0,
+      "RatioValid": false,
+      "Stats.PassCount": 0,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "02",
+   "title": "编号 1，1000/10，保持 5 个周期只计 1 次",
+   "continue": true,
+   "steps": [
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 1,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 5,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "InRange",
+      "LastRatio": 100.0,
+      "RatioValid": true,
+      "Stats.PassCount": 1,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 0
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 1,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "InRange",
+      "LastRatio": 100.0,
+      "RatioValid": true,
+      "Stats.PassCount": 1,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "03",
+   "title": "编号 1 再次出现，忽略",
+   "continue": true,
+   "steps": [
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 1,
+      "Valid": true,
+      "InputRpm": 500,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "IdRepeated",
+      "LastRatio": 100.0,
+      "RatioValid": true,
+      "Stats.PassCount": 1,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 1,
+      "Valid": true,
+      "InputRpm": 500,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "IdRepeated",
+      "LastRatio": 100.0,
+      "RatioValid": true,
+      "Stats.PassCount": 1,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "04",
+   "title": "边界 99 和 101 都合格",
+   "continue": true,
+   "steps": [
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 2,
+      "Valid": true,
+      "InputRpm": 990,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "InRange",
+      "LastRatio": 99.0,
+      "RatioValid": true,
+      "Stats.PassCount": 2,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 2,
+      "Valid": true,
+      "InputRpm": 990,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "InRange",
+      "LastRatio": 99.0,
+      "RatioValid": true,
+      "Stats.PassCount": 2,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 3,
+      "Valid": true,
+      "InputRpm": 1010,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "InRange",
+      "LastRatio": 101.0,
+      "RatioValid": true,
+      "Stats.PassCount": 3,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 3,
+      "Valid": true,
+      "InputRpm": 1010,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "InRange",
+      "LastRatio": 101.0,
+      "RatioValid": true,
+      "Stats.PassCount": 3,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "05",
+   "title": "98.9 和 101.1 都不合格",
+   "continue": true,
+   "steps": [
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 4,
+      "Valid": true,
+      "InputRpm": 989,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Fail",
+      "Reason": "OutOfRange",
+      "LastRatio": 98.9,
+      "RatioValid": true,
+      "Stats.PassCount": 3,
+      "Stats.FailCount": 1,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 4,
+      "Valid": true,
+      "InputRpm": 989,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Fail",
+      "Reason": "OutOfRange",
+      "LastRatio": 98.9,
+      "RatioValid": true,
+      "Stats.PassCount": 3,
+      "Stats.FailCount": 1,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 5,
+      "Valid": true,
+      "InputRpm": 1011,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Fail",
+      "Reason": "OutOfRange",
+      "LastRatio": 101.1,
+      "RatioValid": true,
+      "Stats.PassCount": 3,
+      "Stats.FailCount": 2,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 5,
+      "Valid": true,
+      "InputRpm": 1011,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Fail",
+      "Reason": "OutOfRange",
+      "LastRatio": 101.1,
+      "RatioValid": true,
+      "Stats.PassCount": 3,
+      "Stats.FailCount": 2,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "06",
+   "title": "输出 0 和 0.005 无效，不做除法",
+   "continue": true,
+   "steps": [
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 6,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": 0,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Invalid",
+      "Reason": "OutputTooSmall",
+      "LastRatio": 0.0,
+      "RatioValid": false,
+      "Stats.PassCount": 3,
+      "Stats.FailCount": 2,
+      "Stats.InvalidCount": 1,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 6,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": 0,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Invalid",
+      "Reason": "OutputTooSmall",
+      "LastRatio": 0.0,
+      "RatioValid": false,
+      "Stats.PassCount": 3,
+      "Stats.FailCount": 2,
+      "Stats.InvalidCount": 1,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 7,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": 0.005,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Invalid",
+      "Reason": "OutputTooSmall",
+      "LastRatio": 0.0,
+      "RatioValid": false,
+      "Stats.PassCount": 3,
+      "Stats.FailCount": 2,
+      "Stats.InvalidCount": 2,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 7,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": 0.005,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Invalid",
+      "Reason": "OutputTooSmall",
+      "LastRatio": 0.0,
+      "RatioValid": false,
+      "Stats.PassCount": 3,
+      "Stats.FailCount": 2,
+      "Stats.InvalidCount": 2,
+      "Stats.IgnoredCount": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "07",
+   "title": "Valid 为假，无效",
+   "continue": true,
+   "steps": [
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 8,
+      "Valid": false,
+      "InputRpm": 1000,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Invalid",
+      "Reason": "FlagInvalid",
+      "LastRatio": 0.0,
+      "RatioValid": false,
+      "Stats.PassCount": 3,
+      "Stats.FailCount": 2,
+      "Stats.InvalidCount": 3,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 8,
+      "Valid": false,
+      "InputRpm": 1000,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Invalid",
+      "Reason": "FlagInvalid",
+      "LastRatio": 0.0,
+      "RatioValid": false,
+      "Stats.PassCount": 3,
+      "Stats.FailCount": 2,
+      "Stats.InvalidCount": 3,
+      "Stats.IgnoredCount": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "08",
+   "title": "反向 1000/-10 合格；累计 4/2/3",
+   "continue": true,
+   "steps": [
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 9,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": -10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "InRange",
+      "LastRatio": 100.0,
+      "RatioValid": true,
+      "Stats.PassCount": 4,
+      "Stats.FailCount": 2,
+      "Stats.InvalidCount": 3,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 9,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": -10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "InRange",
+      "LastRatio": 100.0,
+      "RatioValid": true,
+      "Stats.PassCount": 4,
+      "Stats.FailCount": 2,
+      "Stats.InvalidCount": 3,
+      "Stats.IgnoredCount": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "09",
+   "title": "复位与新样本同时出现，保持为高仍不计数，重新上升沿才接受",
+   "continue": true,
+   "steps": [
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 10,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": 10,
+      "ResetStats": true
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "NoResult",
+      "Reason": "ResetDone",
+      "LastRatio": 0.0,
+      "RatioValid": false,
+      "Stats.PassCount": 0,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 0
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 10,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "NoResult",
+      "Reason": "ResetDone",
+      "LastRatio": 0.0,
+      "RatioValid": false,
+      "Stats.PassCount": 0,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 0
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 10,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "NoResult",
+      "Reason": "ResetDone",
+      "LastRatio": 0.0,
+      "RatioValid": false,
+      "Stats.PassCount": 0,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 0
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 10,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "InRange",
+      "LastRatio": 100.0,
+      "RatioValid": true,
+      "Stats.PassCount": 1,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 0
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 10,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "InRange",
+      "LastRatio": 100.0,
+      "RatioValid": true,
+      "Stats.PassCount": 1,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "10",
+   "title": "分母恰为 0.01 可计算；编号倒退忽略；另一实例互不影响",
+   "continue": true,
+   "steps": [
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 11,
+      "Valid": true,
+      "InputRpm": 1,
+      "OutputRpm": 0.01,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "InRange",
+      "LastRatio": 100.0,
+      "RatioValid": true,
+      "Stats.PassCount": 2,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 0
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 11,
+      "Valid": true,
+      "InputRpm": 1,
+      "OutputRpm": 0.01,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "InRange",
+      "LastRatio": 100.0,
+      "RatioValid": true,
+      "Stats.PassCount": 2,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 0
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": true,
+      "SampleId": 5,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "IdBackward",
+      "LastRatio": 100.0,
+      "RatioValid": true,
+      "Stats.PassCount": 2,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 5,
+      "Valid": true,
+      "InputRpm": 1000,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "IdBackward",
+      "LastRatio": 100.0,
+      "RatioValid": true,
+      "Stats.PassCount": 2,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 1
+     }
+    },
+    {
+     "instance": "B",
+     "set": {
+      "NewSample": false,
+      "SampleId": 0,
+      "Valid": false,
+      "InputRpm": 0,
+      "OutputRpm": 0,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "NoResult",
+      "Reason": "NoReason",
+      "LastRatio": 0.0,
+      "RatioValid": false,
+      "Stats.PassCount": 0,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 0
+     }
+    },
+    {
+     "instance": "B",
+     "set": {
+      "NewSample": true,
+      "SampleId": 1,
+      "Valid": true,
+      "InputRpm": 989,
+      "OutputRpm": 10,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Fail",
+      "Reason": "OutOfRange",
+      "LastRatio": 98.9,
+      "RatioValid": true,
+      "Stats.PassCount": 0,
+      "Stats.FailCount": 1,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 0
+     }
+    },
+    {
+     "instance": "A",
+     "set": {
+      "NewSample": false,
+      "SampleId": 11,
+      "Valid": true,
+      "InputRpm": 1,
+      "OutputRpm": 0.01,
+      "ResetStats": false
+     },
+     "cycles": 1,
+     "expect": {
+      "Status": "Pass",
+      "Reason": "IdBackward",
+      "LastRatio": 100.0,
+      "RatioValid": true,
+      "Stats.PassCount": 2,
+      "Stats.FailCount": 0,
+      "Stats.InvalidCount": 0,
+      "Stats.IgnoredCount": 1
+     }
+    }
+   ]
+  }
+ ]
+}
