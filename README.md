@@ -2,6 +2,8 @@
 
 # TwinCAT MCP Server
 
+**中文** | [English](README_EN.md)
+
 **让 AI 读懂、修改和编译 TwinCAT 3 工程：从 ST 代码到操作画面，一次对话做完。**
 
 An MCP server and Agent Skill that let AI agents read, edit, test and build TwinCAT 3 PLC projects.
@@ -134,6 +136,11 @@ cd twincat-mcp
 | `projects/` | 自检用的虚拟示例工程 |
 | `tests/` | 自检 |
 | `docs/` | 工具清单、架构、安装、扩展开发 |
+
+## 贡献者
+
+- [童颜（Yan Tong）](https://github.com/ExistofYan)：需求、设计、开发与测试
+- [Claude Code](https://claude.com/claude-code)：AI 编程协作
 
 ## 许可与致谢
 

@@ -1,0 +1,147 @@
+<div align="center">
+
+# TwinCAT MCP Server
+
+[中文](README.md) | **English**
+
+**Let an AI agent read, edit, test and build TwinCAT 3 projects, from ST code to operator screens.**
+
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Dependencies](https://img.shields.io/badge/dependencies-none-2E86AB)
+![Tools](https://img.shields.io/badge/MCP_tools-165-E4572E)
+![Checks](https://img.shields.io/badge/self--checks-904_passed_(simulated)-F3A712)
+![License](https://img.shields.io/badge/license-MIT-4CAF50)
+
+<img src="docs/images/visu_axis.webp" alt="Generated operator screen for an NC axis" width="100%">
+
+**A motor control project generated in one call**: two axes, 28 program objects and 9 operator screens.<br>This is an offline preview of one screen, drawn by `visu_preview`. The final look is decided by XAE. Generated labels are in Chinese.
+
+</div>
+
+## Features
+
+| Feature | What it does | How far it goes |
+|---|---|---|
+| **Understanding projects** | Objects, tasks, libraries, I/O, cross-references, call graph | One call returns an overview of the whole project; LD, FBD, SFC and CFC can be turned into text |
+| **Writing and editing code** | POUs, function blocks, GVLs, DUTs, methods, properties | One call makes several edits and builds; 40 code templates; every step can be undone |
+| **Automatic error fixing** | Corrects the code after a failed build and builds again | Only fixes errors with a single certain answer, up to 3 rounds, and keeps the diff |
+| **Logic tests** | Runs ST source cycle by cycle and compares it with expected values | No PLC needed; can generate tests from existing behaviour and list the lines that never ran |
+| **Code review** | Division by zero, null pointers, out-of-range access, multi-task conflicts | 60 rules numbered after Beckhoff TE1200; complexity metrics |
+| **Refactoring** | Rename, move and copy objects, compare two versions | Renames by type, so variables that share a name are left alone; compares by meaning and points out breaking changes |
+| **Motion control** | MC function blocks, CSP / CSV / CST, gearing, touch probe | Generates the program, screens, a Scope project and offline tests together |
+| **Operator screens** | Create, edit, check and preview visualizations | Generated from variables; check the layout without opening XAE |
+| **I/O and fieldbus** | EtherCAT, CANopen, PROFINET, PROFIBUS | Up to 200 steps in one batch, all checked before any is executed |
+| **Project configuration** | Task cycles, NC axes, variable links, libraries | Reads links back after linking; mappings can be exported, compared and restored |
+| **C++ modules** | Read and edit source, add inputs and outputs, build | Build errors point to file and line; generated code sections are protected |
+| **Runtime monitoring** | Read variables, sampling, EtherCAT state, CPU load | Read-only; writing variables, downloads and start/stop are off by default |
+| **Long jobs** | Queueing, recovery after a lost connection, cancelling | Results are retrieved with the same key, so nothing runs twice |
+
+All tools and parameters are in the [tool list](docs/工具清单.md) (Chinese).
+
+## Automatic error fixing
+
+This code is missing a semicolon and misspells a variable. `plc_autofix` corrected it in two rounds:
+
+```diff
+- fbDelay(IN := nLevel > 80, PT := T#2S)
++ fbDelay(IN := nLevel > 80, PT := T#2S);
+  IF fbDelay.Q THEN
+-     bPumpOnn := TRUE;
++     bPumpOn := TRUE;
+  ELSIF nLevel < 20 THEN
+      bPumpOn := FALSE;
+  END_IF
+```
+
+| Round | Build error | Fix |
+|:---:|---|---|
+| 1 | `C0006: ';' expected instead of 'IF'` | Added `;` at the end of line 1 |
+| 2 | `C0046: Identifier 'bPumpOnn' not defined` | Changed to `bPumpOn`, the only similar name in scope |
+| 3 | None | Passed |
+
+When there is more than one possible fix it does not guess. It stops and lists the options. This example ran in the offline checker, so it is not output from the TwinCAT compiler.
+
+## Generated direct-control screen
+
+<img src="docs/images/visu_drive.webp" alt="CiA402 direct control screen" width="100%">
+
+Without hardware, you can run the logic against the built-in simulated motor.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Your request] --> B[AI + Skill]
+    B --> C[TwinCAT MCP]
+    C --> D[Working copy<br>original untouched]
+    D --> E[Offline checks and tests]
+    E --> F[Real build in XAE]
+    F -->|errors| G[Automatic fixes]
+    G --> F
+    F -->|0 errors| H[Preview the diff<br>write back after approval]
+```
+
+## Getting started
+
+You need Windows and Python 3.10+. There are no packages to install. Real builds need TwinCAT 3.1 XAE (developed for Build 4024).
+
+```powershell
+git clone https://github.com/ExistofYan/twincat-mcp.git
+cd twincat-mcp
+.\selftest.bat      # simulated self-check, does not open XAE
+.\diagnose.bat      # read-only check of this computer
+.\start_local.bat   # start the local server
+```
+
+The server writes a client configuration to `output/`. Merge its `twincat` entry into your `mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "twincat": { "type": "streamable_http", "url": "http://127.0.0.1:8001/mcp", "timeout": 300000 }
+  }
+}
+```
+
+Then copy `client/skills/twincat-mcp` into your client's skills folder. The Skill and the server's messages are written in Chinese. For a two-computer setup, see [offline installation and connection](docs/离线安装与连接.md) (Chinese). The HTTP traffic is not encrypted, so use it only on a trusted, isolated network.
+
+## Permission levels
+
+| Level | What it opens | Default |
+|:---:|---|---|
+| L0 | Status and reference lookups | On |
+| L1 | Project analysis, editing code in a copy | On locally; chosen at start-up on a LAN |
+| L2 | XAE builds and configuration | On locally; chosen at start-up on a LAN |
+| L3 | Read-only monitoring | On locally; chosen at start-up on a LAN |
+| L4 | Activate, download, write variables, start/stop | **Off**; when enabled, every action still needs confirmation on the desktop |
+
+## Test status
+
+| Check | Result |
+|---|---|
+| 904 self-checks (XAE and ADS are **simulated**) | All passed |
+| Real XAE | Some features were used and corrected from the feedback; the corrected version has not been fully retested. Run `onsite_check.bat` first |
+
+This tool does not replace review by an engineer. Do not use it directly on production equipment.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `server/` | Server source |
+| `scripts/` | Launch scripts and the XAE worker |
+| `client/` | Skill, agent instructions, sample configuration |
+| `projects/` | Virtual sample projects used by the self-check |
+| `tests/` | Self-checks |
+| `docs/` | Tool list, architecture, installation, extension guide |
+
+## Contributors
+
+- [Yan Tong](https://github.com/ExistofYan): requirements, design, development and testing
+- [Claude Code](https://claude.com/claude-code): AI pair programming
+
+## License and credits
+
+MIT. Format data for screens and Scope comes from several public projects, and the feature list drew on TwinCAT-XAE-MCP (Edge Automation). See the [third-party notices](docs/第三方说明.md).
+
+TwinCAT, EtherCAT and TwinSAFE are trademarks of Beckhoff Automation GmbH. This project is not a Beckhoff product.
