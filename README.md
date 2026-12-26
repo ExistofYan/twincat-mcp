@@ -1,21 +1,89 @@
+<div align="center">
+
 # TwinCAT MCP Server
 
-让 AI Agent 读懂、修改和编译 TwinCAT 3 工程的 MCP 服务，附配套 Agent Skill。
-An MCP server (with a companion Agent Skill) that lets AI agents read, edit and build TwinCAT 3 projects.
+**让 AI 读懂、修改和编译 TwinCAT 3 工程：从 ST 代码到操作画面，一次对话做完。**
 
-- **165 个工具**：PLC 编程、可视化、I/O 与现场总线组态、NC 轴、变量映射、编译与自动纠错
-- **只用 Python 标准库**：不需要 pip 安装任何依赖
-- **不直接改原工程**：修改只发生在工作副本，可撤销；写回前要求编译 0 错误并由人确认
-- **自动纠错**：编译失败时修正能唯一确定的错误并重新编译，最多 3 轮
-- **默认离线模式**：激活、下载、启停、写变量等设备操作默认关闭
+An MCP server and Agent Skill that let AI agents read, edit, test and build TwinCAT 3 PLC projects.
 
-## 测试状态
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Dependencies](https://img.shields.io/badge/dependencies-none-2E86AB)
+![Tools](https://img.shields.io/badge/MCP_tools-165-E4572E)
+![Checks](https://img.shields.io/badge/self--checks-904_passed_(simulated)-F3A712)
+![License](https://img.shields.io/badge/license-MIT-4CAF50)
 
-自检 904 项通过，XAE 和 ADS 都是**模拟**的。部分功能在真实 XAE 上用过并按反馈修正，修正后的版本还没有全部在真机复测。使用前请运行 `onsite_check.bat`。本工具不能代替工程师审核，不要用于生产设备。
+<img src="docs/images/visu_axis.webp" alt="自动生成的 NC 轴操作画面" width="100%">
+
+**一次调用生成的电机控制工程**：两根轴、28 个程序对象、9 个操作画面。<br>上图是其中一个画面的离线预览，由 `visu_preview` 直接画出，外观以 XAE 为准。
+
+</div>
+
+## 功能一览
+
+| 功能 | 能做什么 | 能做到什么程度 |
+|---|---|---|
+| **读懂工程** | 对象、任务、库、I/O、交叉引用、调用图 | 一次返回整个工程的概况；梯形图、FBD、SFC、CFC 可转成文字 |
+| **写和改代码** | POU、功能块、GVL、DUT、方法、属性 | 一次调用完成多处修改并编译；40 个代码模板；每步可撤销 |
+| **自动纠错** | 编译失败后自动修正并重新编译 | 只改能唯一确定的错误，最多 3 轮，保留前后差异 |
+| **测试逻辑** | 逐周期运行 ST 源码并比对期望值 | 不需要 PLC；能按现有行为生成测试，列出没跑到的行 |
+| **代码审查** | 除以 0、空指针、越界、多任务冲突等 | 60 条规则，编号对应倍福 TE1200；可统计复杂度 |
+| **重构** | 改名、移动、复制对象，对比两个版本 | 按类型改名，不误改同名变量；按含义对比，指出不兼容的改动 |
+| **电机控制** | MC 指令、CSP / CSV / CST、齿轮、探针 | 一次生成程序、画面、示波器工程和离线测试 |
+| **操作画面** | 新建、修改、检查、预览可视化画面 | 按变量自动生成；不开 XAE 就能看布局 |
+| **I/O 与总线** | EtherCAT、CANopen、PROFINET、PROFIBUS | 一次批量执行最多 200 步，先检查再执行 |
+| **工程配置** | 任务周期、NC 轴、变量链接、库 | 链接后读回核对；变量映射可导出、比较、恢复 |
+| **C++ 模块** | 读写源码、增加输入输出、编译 | 编译错误对应到文件和行号；自动生成的代码段受保护 |
+| **运行监视** | 读变量、采样、EtherCAT 状态、CPU 负载 | 只读；写变量、下载、启停默认关闭 |
+| **长任务** | 排队、断线找回、取消 | 用同一个编号找回结果，不重复执行 |
+
+全部工具和参数见 [工具清单](docs/工具清单.md)。
+
+## 自动纠错示例
+
+一段漏了分号、又写错变量名的代码，`plc_autofix` 分两轮改好：
+
+```diff
+- fbDelay(IN := nLevel > 80, PT := T#2S)
++ fbDelay(IN := nLevel > 80, PT := T#2S);
+  IF fbDelay.Q THEN
+-     bPumpOnn := TRUE;
++     bPumpOn := TRUE;
+  ELSIF nLevel < 20 THEN
+      bPumpOn := FALSE;
+  END_IF
+```
+
+| 轮次 | 编译错误 | 处理 |
+|:---:|---|---|
+| 1 | `C0006: ';' expected instead of 'IF'` | 第 1 行末尾补上 `;` |
+| 2 | `C0046: Identifier 'bPumpOnn' not defined` | 改成作用域内唯一相近的 `bPumpOn` |
+| 3 | 无 | 通过 |
+
+有多种改法时它不会猜，而是停下来把选项列给你。这个例子用离线检查器运行，不是 TwinCAT 编译器的输出。
+
+## 自动生成的直接控制画面
+
+<img src="docs/images/visu_drive.webp" alt="CiA402 直接控制画面" width="100%">
+
+没有硬件时，可以用自带的仿真电机跑通逻辑。
+
+## 工作方式
+
+```mermaid
+flowchart LR
+    A[你说需求] --> B[AI + Skill]
+    B --> C[TwinCAT MCP]
+    C --> D[工作副本<br>原工程不动]
+    D --> E[离线检查和测试]
+    E --> F[XAE 真实编译]
+    F -->|有错误| G[自动纠错]
+    G --> F
+    F -->|0 错误| H[预览差异<br>人工确认后写回]
+```
 
 ## 使用
 
-需要 Windows、Python 3.10+。真实编译需要 TwinCAT 3.1 XAE（按 Build 4024 开发）。
+需要 Windows、Python 3.10+，不用安装任何依赖。真实编译需要 TwinCAT 3.1 XAE（按 Build 4024 开发）。
 
 ```powershell
 git clone https://github.com/ExistofYan/twincat-mcp.git
@@ -35,15 +103,26 @@ cd twincat-mcp
 }
 ```
 
-双机连接见 [docs/离线安装与连接.md](docs/离线安装与连接.md)。HTTP 没有加密，只在可信的隔离网络里使用。
+再把 `client/skills/twincat-mcp` 复制到客户端的 skills 目录。双机连接见 [离线安装与连接](docs/离线安装与连接.md)。HTTP 没有加密，只在可信的隔离网络里使用。
 
-## 级别
+## 权限分级
 
-启动时选择开放到哪一级：L0 状态与查询，L1 工程分析与修改，L2 XAE 编译与组态，L3 只读监视，L4 运行控制（默认禁用）。
+| 级别 | 开放内容 | 默认 |
+|:---:|---|---|
+| L0 | 状态与资料查询 | 开 |
+| L1 | 工程分析，在副本里改代码 | 本机开，局域网需选择 |
+| L2 | XAE 编译与组态 | 本机开，局域网需选择 |
+| L3 | 只读监视 | 本机开，局域网需选择 |
+| L4 | 激活、下载、写变量、启停 | **关**，开启后每次操作仍要在桌面确认 |
 
-## Skill
+## 测试状态
 
-把 `client/skills/twincat-mcp` 复制到客户端的 skills 目录。
+| 检查 | 结果 |
+|---|---|
+| 自检 904 项（XAE 和 ADS 是**模拟**的） | 全部通过 |
+| 真实 XAE | 部分功能用过并按反馈修正，修正后的版本还没有全部复测。请先运行 `onsite_check.bat` |
+
+本工具不能代替工程师审核，不要直接用于生产设备。
 
 ## 目录
 
@@ -58,6 +137,6 @@ cd twincat-mcp
 
 ## 许可与致谢
 
-MIT。画面和 Scope 的格式数据来自多个公开工程，功能清单参考了 TwinCAT-XAE-MCP（Edge Automation），详见 [docs/第三方说明.md](docs/第三方说明.md)。
+MIT。画面和 Scope 的格式数据来自多个公开工程，功能清单参考了 TwinCAT-XAE-MCP（Edge Automation），详见 [第三方说明](docs/第三方说明.md)。
 
 TwinCAT、EtherCAT、TwinSAFE 是 Beckhoff Automation GmbH 的商标，本项目不是倍福产品。
