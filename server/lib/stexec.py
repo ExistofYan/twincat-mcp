@@ -9,6 +9,7 @@ import functools
 import math
 import re
 import struct
+import threading
 
 from lib import layout, stsim
 from lib.stsim import FLOATS, INTS, RuntimeProblem, Unsupported
@@ -43,7 +44,7 @@ class Ref:
         self.box, self.key, self.type = box, key, type_
 
     def get(self):
-        if self.box.__class__ is list and not 0 <= self.key < len(self.box):
+        if self.box.__class__ in SEQ and not 0 <= self.key < len(self.box):
             raise RuntimeProblem('指针越过了数组边界')
         return self.box[self.key]
 
@@ -61,12 +62,134 @@ class Ref:
 Lazy = type('LazyType', (), {'__repr__': lambda s: 'Lazy', '__deepcopy__': lambda s, m: s})()
 
 
+# ---- bytes: unions, pointers of another type, MEMCPY between different variables
+_here = threading.local()                                    # the program that is running in this thread: it knows the layout of structures
+
+
+class RawMem:
+    """Storage that is nothing but bytes: a UNION."""
+    __slots__ = ('data',)
+
+    def __init__(self, data):
+        self.data = data
+
+    def size(self):
+        return len(self.data)
+
+    def read(self, at, n):
+        if at < 0 or at + n > len(self.data):
+            raise RuntimeProblem(f'访问超出变量的长度（到第 {at + n} 字节，变量只有 {len(self.data)} 字节）')
+        return bytes(self.data[at:at + n])
+
+    def write(self, at, data):
+        self.read(at, len(data))
+        self.data[at:at + len(data)] = data
+
+
+class VarMem:
+    """The bytes of an ordinary variable, or of the array that holds it."""
+    __slots__ = ('m', 'box', 'key', 'type', 'one')
+
+    def __init__(self, m, box, key, t):
+        self.m, self.box, self.key, self.type, self.one = m, box, key, t, m.bytes(t)
+        if not self.one:
+            raise Unsupported('按字节访问这种类型的变量')
+
+    def size(self):
+        return self.one * (len(self.box) if self.box.__class__ in SEQ else 1)
+
+    def touched(self, at, n):
+        if at < 0 or at + n > self.size():
+            raise RuntimeProblem(f'访问超出变量的长度（到第 {at + n} 字节，变量只有 {self.size()} 字节）')
+        a, b = at // self.one, (at + n - 1) // self.one + 1
+        return range(a, b) if self.box.__class__ in SEQ else (self.key,), a * self.one
+
+    def read(self, at, n):
+        if n == 0:
+            return b''
+        keys, base = self.touched(at, n)
+        return b''.join(self.m.encode(self.box[k], self.type) for k in keys)[at - base:at - base + n]
+
+    def write(self, at, data):
+        if not data:
+            return
+        keys, base = self.touched(at, len(data))
+        buf = bytearray(b''.join(self.m.encode(self.box[k], self.type) for k in keys))
+        buf[at - base:at - base + len(data)] = data
+        for j, k in enumerate(keys):
+            self.m.assign(self.box, k, self.type, bytes(buf[j * self.one:(j + 1) * self.one]))
+
+
+class View:
+    """Elements of one type laid over bytes. Reads and writes go to the bytes."""
+    __slots__ = ('m', 'mem', 'at', 'type', 'one', 'n')
+
+    def __init__(self, m, mem, at, t, n=None):
+        self.m, self.mem, self.at, self.type, self.one, self.n = m, mem, at, t, m.bytes(t), n
+        if not self.one:
+            raise Unsupported('按字节访问这种类型的变量')
+
+    def __len__(self):
+        return self.n if self.n is not None else max(0, (self.mem.size() - self.at) // self.one)
+
+    def __getitem__(self, k):
+        if k.__class__ is slice:
+            return [self[j] for j in range(*k.indices(len(self)))]
+        return self.m.live(self.mem, self.at + k * self.one, self.type)
+
+    def __iter__(self):
+        return (self[k] for k in range(len(self)))
+
+    def __setitem__(self, k, v):
+        if k.__class__ is slice:
+            for j, x in zip(range(*k.indices(len(self))), v):
+                self[j] = x
+            return
+        self.mem.write(self.at + k * self.one, self.m.encode(v, self.type))
+
+
+class Members:
+    """The members of a structure or union laid over bytes; stands where an Inst keeps its variables."""
+    __slots__ = ('m', 'mem', 'at', 'type')
+
+    def __init__(self, m, mem, at, t):
+        self.m, self.mem, self.at, self.type = m, mem, at, t
+
+    def __getitem__(self, k):
+        at, t = self.m.spot(self.type, k)
+        return self.m.live(self.mem, self.at + at, t)
+
+    def __setitem__(self, k, v):
+        at, t = self.m.spot(self.type, k)
+        self.mem.write(self.at + at, self.m.encode(v, t))
+
+    def __contains__(self, k):
+        return k in self.m.spots(self.type)
+
+    def __iter__(self):
+        return iter(self.m.spots(self.type))
+
+    def items(self):
+        return [(k, self[k]) for k in self]
+
+
+SEQ = (list, View)
+
+
 def clone(v):
     """A copy of a structure or array; addresses keep pointing to the same variables."""
     if v.__class__ is dict:
         t = v['t']
         return {'lo': v['lo'], 'v': [clone(x) for x in v['v']] if t[0] in ('struct', 'array', 'fb', 'std', 'union') else v['v'][:], 't': t}
     if v.__class__ is Inst:
+        if v.v.__class__ is Members:
+            b = v.v
+            if b.type[0] == 'union':
+                return b.m.overlay(b.type, RawMem(bytearray(b.mem.read(b.at, b.m.bytes(b.type)))), 0)
+            n = b.m.default(b.type)
+            for k, x in b.items():
+                n.v[k] = clone(x)
+            return n
         n = Inst(v.type, v.std)
         n.t, n.bad = v.t, v.bad
         n.v = {k: clone(x) if x.__class__ in (dict, Inst) and k != '#' and v.t.get(k, UNKNOWN)[0] != 'itf' else x for k, x in v.v.items()}
@@ -143,7 +266,11 @@ def aim(ref, want):
             v = v['v'][0]
     if same(ref.type, want) or ref.type == UNKNOWN:
         return ref
-    return Ref({'': Lazy}, '', want)              # other view of the same bytes: known only to the PLC
+    m = getattr(_here, 'machine', None)
+    if m is None or not m.bytes(want):
+        return Ref({'': Lazy}, '', want)
+    mem, at = m.memory_of(ref)                    # other view of the same bytes
+    return Ref(View(m, mem, at, want), 0, want)
 
 
 def same(a, b):
@@ -247,6 +374,7 @@ class Sim:
 
     def __init__(self, project, coverage=False):
         self.p, self.now, self.steps = project, 0, 0
+        project.conditional()
         self.globals, self.static, self.code, self.make_ = {}, {}, {}, {}
         self.how, self.plain = {}, {}              # kind of node -> translating method; (type, member) -> type of a plain variable
         self.lines = {} if coverage else None      # (label, line) -> executed
@@ -260,6 +388,7 @@ class Sim:
 
     def reset(self):
         """Back to a cold start; the translated code is kept."""
+        _here.machine = self
         self.now = self.steps = 0
         for again in self.statics_:
             again()
@@ -361,6 +490,11 @@ class Sim:
                 i.v['#'] = {}
                 return i
             return std
+        if k == 'union':
+            size = self.bytes(t)
+            if not size:
+                return lambda: Lazy
+            return lambda: self.overlay(t, RawMem(bytearray(size)), 0)
         if k in ('struct', 'fb', 'prog'):
             def inst():
                 i = Inst(t[1])
@@ -525,7 +659,7 @@ class Sim:
         """Type of a member, or None."""
         if t[0] == 'gvl' and (t[1], name.upper()) in self.missing:
             raise Unsupported(f'{t[1]}.{name} 的初值不能仿真：{self.missing[(t[1], name.upper())]}')
-        if t[0] in ('struct', 'fb', 'prog', 'gvl'):
+        if t[0] in ('struct', 'fb', 'prog', 'gvl', 'union'):
             key = 'fields', t[1]
             if key not in self.code:
                 self.code[key] = {v['name'].upper(): self.member_type(v, u) for u in reversed(self.p.chain(t[1])) for v in u.vars if v['scope'] != 'VAR_STAT'}
@@ -561,6 +695,7 @@ class Sim:
         self.guard(self.call_inst, inst)
 
     def guard(self, fn, *a):
+        _here.machine = self
         try:
             return fn(*a)
         except RecursionError:
@@ -1011,7 +1146,7 @@ class Sim:
                 r = fn(i, f)
                 if r.__class__ is not Ref:
                     raise RuntimeProblem(f'第 {line} 行：解引用了空指针')
-                if r.box.__class__ is not list:
+                if r.box.__class__ not in SEQ:
                     if first(i, f) == 0:
                         return r.box, r.key
                     raise Unsupported(f'第 {line} 行：指针不指向数组')
@@ -1246,7 +1381,7 @@ class Sim:
         hit = self.find(name, cx)
         if hit:
             get, key, t = hit
-            if t[0] in ('b', 'enum', 'struct', 'array', 'ptr', 'itf', 'std') and not (t[0] == 'array' and t[1][0][0] is None):
+            if t[0] in ('b', 'enum', 'struct', 'array', 'ptr', 'itf', 'std', 'union') and not (t[0] == 'array' and t[1][0][0] is None):
                 if get is OWN:
                     got = (lambda i, f: i.v[key]), t
                 elif get is FRAME:
@@ -1316,7 +1451,7 @@ class Sim:
         elif of[0] != 'index' and (of[0] != 'member' or self.type_name(of)):
             return None
         fn, t = self.expr(of, cx)
-        if t[0] not in ('struct', 'fb', 'prog', 'gvl', 'std'):
+        if t[0] not in ('struct', 'fb', 'prog', 'gvl', 'std', 'union'):
             return None
         if t[0] == 'gvl' and self.missing:
             self.field(t, key)                             # says why, when the variable has no initial value
@@ -1509,7 +1644,7 @@ class Sim:
         def run(i, f):
             x, y = a(i, f), b(i, f)
             if x.__class__ is Ref and y.__class__ is Ref:
-                if x.box is y.box and x.box.__class__ is list:
+                if x.box is y.box and x.box.__class__ in SEQ:
                     return (x.key - y.key) * size
                 raise Unsupported(f'第 {line} 行：不同变量的地址相减')
             r, n = (x, y) if x.__class__ is Ref else (y, x)
@@ -1517,8 +1652,11 @@ class Sim:
                 raise RuntimeProblem(f'第 {line} 行：空指针参与运算')
             if n == 0:
                 return r
-            if not size or n % size or r.box.__class__ is not list:
+            if not size:
                 raise Unsupported(f'第 {line} 行：按字节移动指针')
+            if n % size or r.box.__class__ not in SEQ:
+                mem, at = self.memory_of(r)
+                return Ref(View(self, mem, at + (n if op == '+' else -n), r.type), 0, r.type)
             return Ref(r.box, r.key + (n // size if op == '+' else -n // size), r.type)
         return run, t
 
@@ -1539,6 +1677,119 @@ class Sim:
         except (layout.Unknown, TypeError, Unsupported):
             pass
         return None
+
+    # ---- values as bytes
+    def spots(self, t):
+        """{MEMBER: (offset, type)} of a structure or union."""
+        key = 'spots', t[1]
+        if key not in self.code:
+            out = {}
+            try:
+                rows = layout.members(self.p, self.p.top(t[1]))['members']
+            except (layout.Unknown, TypeError) as e:
+                raise Unsupported(f'{t[1]} 的内存布局：{e}')
+            for r in rows:
+                ft = self.field(t, r['name'])
+                out[r['name'].upper()] = (None if 'bit' in r or ft is None or self.bytes(ft) != r['size'] else r['offset'], ft)
+            self.code[key] = out
+        return self.code[key]
+
+    def spot(self, t, k):
+        at, ft = self.spots(t)[k]
+        if at is None:
+            raise Unsupported(f'按字节访问 {t[1]}.{k}')
+        return at, ft
+
+    def overlay(self, t, mem, at):
+        i = Inst(t[1])
+        i.v, i.t = Members(self, mem, at, t), {k: ft for k, (_, ft) in self.spots(t).items()}
+        return i
+
+    def memory_of(self, r):
+        """(memory, offset) behind an address."""
+        if r.__class__ is not Ref:
+            raise RuntimeProblem('空指针')
+        if r.box.__class__ is View:
+            return r.box.mem, r.box.at + r.key * r.box.one
+        if r.box.__class__ is Members:
+            return r.box.mem, r.box.at + self.spot(r.box.type, r.key)[0]
+        v, t = r.get(), r.type
+        if t[0] == 'array' and v.__class__ is dict:            # only the elements that are used are turned into bytes
+            return (v['v'].mem, v['v'].at) if v['v'].__class__ is View else (VarMem(self, v['v'], None, v['t']), 0)
+        mem = VarMem(self, r.box, r.key, t)
+        return mem, r.key * mem.one if r.box.__class__ is list else 0
+
+    def scalar(self, t):
+        """Struct code of a basic type, or None."""
+        n = (self.p.top(t[1]).header.get('base') or 'INT').upper() if t[0] == 'enum' else t[1] if t[0] == 'b' else ''
+        if n == 'TIME':
+            return '<I'
+        if n in INTS:
+            bits, signed = INTS[n]
+            return '<' + {8: 'b', 16: 'h', 32: 'i', 64: 'q'}[bits] if signed else '<' + {8: 'B', 16: 'H', 32: 'I', 64: 'Q'}[bits]
+        return {'REAL': '<f', 'LREAL': '<d', 'BOOL': '<?'}.get(n)
+
+    def encode(self, v, t):
+        if v is Lazy:
+            raise Unsupported('按字节访问不能仿真的变量')
+        k = t[0]
+        code = self.scalar(t)
+        if code:
+            return struct.pack(code, v)
+        size = self.bytes(t)
+        if k == 'b' and t[1] == 'STRING':
+            if len(t) > 2 and size == t[2] + 1:
+                return v.encode('cp1252', 'replace')[:t[2]].ljust(size, b'\0')
+        elif k == 'array' and v.__class__ is dict:
+            return b''.join(self.encode(x, v['t']) for x in v['v'])
+        elif k == 'union':
+            return v.v.mem.read(v.v.at, size)
+        elif k == 'struct' and size:
+            out = bytearray(size)
+            for name in self.spots(t):
+                at, ft = self.spot(t, name)
+                x = self.encode(v.v[name], ft)
+                out[at:at + len(x)] = x
+            return bytes(out)
+        elif k in ('ptr', 'ref', 'itf') and v == 0:
+            return bytes(8)
+        raise Unsupported('按字节访问这种类型的变量：' + str(t[1] if k in ('b', 'fb', 'std') else k))
+
+    def live(self, mem, at, t):
+        """The value of type t at an offset. Structures and arrays stay connected to the bytes."""
+        code = self.scalar(t)
+        if code:
+            return struct.unpack(code, mem.read(at, self.bytes(t)))[0]
+        k = t[0]
+        if k == 'b' and t[1] == 'STRING':
+            return mem.read(at, self.bytes(t)).split(b'\0', 1)[0].decode('cp1252', 'replace')
+        if k == 'array':
+            lo, hi = t[1][0]
+            rest = ('array', t[1][1:], t[2]) if len(t[1]) > 1 else t[2]
+            return {'lo': lo, 'v': View(self, mem, at, rest, hi - lo + 1), 't': rest}
+        if k in ('struct', 'union'):
+            return self.overlay(t, mem, at)
+        if k in ('ptr', 'ref', 'itf') and mem.read(at, 8) == bytes(8):
+            return 0
+        raise Unsupported('按字节访问这种类型的变量')
+
+    def assign(self, box, key, t, data):
+        """Stores bytes in a variable; structures and arrays keep their place, so that addresses stay good."""
+        old = box[key]
+        if t[0] == 'struct' and old.__class__ is Inst:
+            for name in self.spots(t):
+                at, ft = self.spot(t, name)
+                x = data[at:at + self.bytes(ft)]
+                if x != self.encode(old.v[name], ft):
+                    self.assign(old.v, name, ft, x)
+        elif t[0] == 'array' and old.__class__ is dict:
+            one = self.bytes(old['t'])
+            for j in range(len(old['v'])):
+                self.assign(old['v'], j, old['t'], data[j * one:(j + 1) * one])
+        elif t[0] == 'union' and old.__class__ is Inst:
+            old.v.mem.write(old.v.at, data)
+        else:
+            box[key] = self.live(RawMem(bytearray(data)), 0, t)
 
     # ---- calls
     def e_call(self, n, cx):
@@ -1670,7 +1921,7 @@ class Sim:
     # ---- operators that need the variable or type, not its value
     def special(self):
         return {'ADR', 'SIZEOF', 'XSIZEOF', '__ISVALIDREF', '__NEW', '__DELETE', '__QUERYINTERFACE', '__QUERYPOINTER', 'LOWER_BOUND', 'UPPER_BOUND', '__POUNAME',
-                'MEMSET', 'MEMCPY', 'MEMMOVE', 'MEMCMP', 'TIME', 'LTIME', 'TEST_AND_SET'}
+                'MEMSET', 'MEMCPY', 'MEMMOVE', 'MEMCMP', 'TIME', 'LTIME', 'TEST_AND_SET', '__CAMREAD'}
 
     def x_adr(self, n, cx):
         e = n[3][0][2]
@@ -1756,6 +2007,24 @@ class Sim:
             return ok
         return run, BOOL
 
+    def x_camread(self, n, cx):
+        """Used by the model of MC_CamTableSelect only: value number k of the array an address stands for, whatever its dimensions."""
+        ptr, num = self.expr(n[3][0][2], cx)[0], self.expr(n[3][1][2], cx)[0]
+        line = n[1]
+
+        def flat(v):
+            return [y for x in v['v'] for y in flat(x)] if v.__class__ is dict else [v]
+
+        def run(i, f):
+            r, k = ptr(i, f), num(i, f)
+            v = r.get() if r.__class__ is Ref else None
+            if v.__class__ is not dict or not (cell := flat(v)) or cell[0].__class__ is not float:
+                raise Unsupported('凸轮表要用 ADR(二维 LREAL 数组) 给出，其他写法不能仿真')
+            if k >= len(cell):
+                raise RuntimeProblem(f'凸轮表越界：第 {k + 1} 个值，数组只有 {len(cell)} 个；检查 NoOfRows 和 NoOfColumns')
+            return cell[k]
+        return run, ('b', 'LREAL')
+
     def x_querypointer(self, n, cx):
         get = self.expr(n[3][0][2], cx)[0]
         put = self.store(n[3][1][2], cx, None)
@@ -1820,7 +2089,7 @@ class Sim:
         size = self.bytes(t)
         if size and n == size:
             return r.box, r.key, None
-        if size and r.box.__class__ is list and n % size == 0:
+        if size and r.box.__class__ in SEQ and n % size == 0:
             if r.key + n // size > len(r.box):
                 raise RuntimeProblem(f'第 {line} 行：访问超出变量的长度（{n} 字节）')
             return r.box, r.key, n // size
@@ -1841,9 +2110,13 @@ class Sim:
             r, v, count = dst(i, f), val(i, f), num(i, f)
             if count == 0:
                 return 0
-            box, k, m = self.span(r, count, line)
-            for j in ((k,) if m is None else range(k, k + m)):
-                box[j] = self.filled(box[j], v, line)
+            try:
+                box, k, m = self.span(r, count, line)
+                for j in ((k,) if m is None else range(k, k + m)):
+                    box[j] = self.filled(box[j], v, line)
+            except Unsupported:
+                mem, at = self.memory_of(r)
+                mem.write(at, bytes([v & 255]) * count)
             return count
         return run, ('b', 'UDINT')
 
@@ -1875,18 +2148,22 @@ class Sim:
             a, b, count = dst(i, f), src(i, f), num(i, f)
             if count == 0:
                 return 0
-            (ba, ka, ma), (bb, kb, mb) = self.span(a, count, line), self.span(b, count, line)
-            va = [ba[ka]] if ma is None else ba[ka:ka + ma]
-            vb = [bb[kb]] if mb is None else bb[kb:kb + mb]
-            if ma is None and va[0].__class__ is dict and mb is not None:
-                ba, ka, va = va[0]['v'], 0, va[0]['v']
-            if mb is None and vb[0].__class__ is dict and ma is not None:
-                vb = vb[0]['v']
-            ta, tb = (r.type[2] if r.type[0] == 'array' else r.type for r in (a, b))
-            if len(va) != len(vb) or not same(ta, tb):
-                raise Unsupported(f'第 {line} 行：在不同类型之间按字节复制')
-            for j, x in enumerate([clone(x) for x in vb]):
-                ba[ka + j if ma is not None or len(va) > 1 or ba.__class__ is list else ka] = x
+            try:
+                (ba, ka, ma), (bb, kb, mb) = self.span(a, count, line), self.span(b, count, line)
+                va = [ba[ka]] if ma is None else ba[ka:ka + ma]
+                vb = [bb[kb]] if mb is None else bb[kb:kb + mb]
+                if ma is None and va[0].__class__ is dict and mb is not None:
+                    ba, ka, va = va[0]['v'], 0, va[0]['v']
+                if mb is None and vb[0].__class__ is dict and ma is not None:
+                    vb = vb[0]['v']
+                ta, tb = (r.type[2] if r.type[0] == 'array' else r.type for r in (a, b))
+                if len(va) != len(vb) or not same(ta, tb):
+                    raise Unsupported(f'第 {line} 行：在不同类型之间按字节复制')
+                for j, x in enumerate([clone(x) for x in vb]):
+                    ba[ka + j if ma is not None or len(va) > 1 or ba.__class__ is list else ka] = x
+            except Unsupported:                                # different types: byte by byte
+                (ma, at), (mb, bt) = self.memory_of(a), self.memory_of(b)
+                ma.write(at, mb.read(bt, count))
             return count
         return run, ('b', 'UDINT')
     x_memmove = x_memcpy
@@ -1897,6 +2174,10 @@ class Sim:
 
         def run(i, f):
             r, q, count = a(i, f), b(i, f), num(i, f)
+            if r.__class__ is Ref and q.__class__ is Ref:
+                (ma, at), (mb, bt) = self.memory_of(r), self.memory_of(q)
+                x, y = ma.read(at, count), mb.read(bt, count)
+                return (x > y) - (x < y)
             (ba, ka, ma), (bb, kb, mb) = self.span(r, count, line), self.span(q, count, line)
             x, y = (plain(b_[k_]) if m_ is None else [plain(z) for z in b_[k_:k_ + m_]] for b_, k_, m_ in ((ba, ka, ma), (bb, kb, mb)))
             if x == y:

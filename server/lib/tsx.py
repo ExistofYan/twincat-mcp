@@ -161,8 +161,26 @@ def nc_tasks(cfg):
     return out
 
 
+def _channel(path):
+    """The box, and the channel of a multi-axis drive: the PDO name or the end number of the variable without what it carries."""
+    parts = path.split('^')
+    box = '^'.join(parts[:-2]) if len(parts) > 3 else '^'.join(parts[:-1])
+    m = re.search(r'(?i)\b(?:ch(?:annel)?\.?\s*|axis\s*|drive\s*channel\s*)(\d+)', ' '.join(parts[-2:]))
+    return box + (f' 通道 {m[1]}' if m else '')
+
+
+def two_writers(rows):
+    """[(target, [sources])]: outputs of a device that more than one variable of the PLC or the NC writes. rows: (owner a, variable a, owner b, variable b)."""
+    got = {}
+    for oa, va, ob, vb in rows:
+        for (o, v), (so, sv) in (((oa, va), (ob, vb)), ((ob, vb), (oa, va))):
+            if o.upper().startswith('TIID') and so.upper().startswith(('TIPC', 'TINC')) and re.search(r'(?:^|\^)(?:\w+ )?Outputs\^', sv, re.I):
+                got.setdefault(o + '^' + v, []).append(so + '^' + sv)
+    return [(k, list(dict.fromkeys(v))) for k, v in got.items() if len(set(v)) > 1]
+
+
 def axis_findings(axs, tasks):
-    out = []
+    out, used = [], {}
     add = lambda level, a, msg: out.append({'level': level, 'axis': a['name'] if a else None, 'message': msg})
     seen = {}
     for a in axs:
@@ -179,6 +197,16 @@ def axis_findings(axs, tasks):
             add('info', a, '没有找到与驱动器或编码器的链接（虚拟轴正常；实际轴需要在 Settings 里链接 I/O）')
         if not a['plc_links']:
             add('warning', a, '没有与 PLC 的 AXIS_REF 链接，功能块无法控制该轴')
+        side = {w for x in a['plc_links'] for w in ('ToPlc', 'FromPlc') if w.lower() in x['axis'].lower()}
+        if len(side) == 1:
+            add('error', a, f'与 PLC 只链接了一个方向：缺少 {"FromPlc（PLC 的 PlcToNc → NC 输入）" if "ToPlc" in side else "ToPlc（NC 输出 → PLC 的 NcToPlc）"}')
+        ends = {k: {_channel(x['to']) for x in a['io_links'] if re.search(rf'(?:^|\^){k}\w*\^', x['axis'], re.I)} for k in ('Enc', 'Drive')}
+        if ends['Enc'] and ends['Drive'] and not ends['Enc'] & ends['Drive']:
+            add('warning', a, f'编码器和驱动器接在不同的设备或通道上：编码器 {"、".join(sorted(ends["Enc"]))}；驱动器 {"、".join(sorted(ends["Drive"]))}。外部编码器属于正常情况，否则是接错了相邻的电机')
+        for x in a['io_links']:
+            if used.setdefault(x['to'], a['name']) != a['name'] and re.search(r'(?:^|\^)Outputs\^|^Outputs|\^Out', x['axis'], re.I):
+                add('error', a, f'{x["to"]} 已由轴 {used[x["to"]]} 输出，两根轴控制同一个通道')
+                break
         if 'scale_numerator' not in p and a['io_links']:
             add('warning', a, '编码器标度没有设置过（仍为默认值），位置和速度单位可能不对')
         m = p.get('max_velocity')

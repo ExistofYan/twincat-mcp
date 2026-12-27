@@ -953,6 +953,20 @@ function Get-SolutionProjects($list) {
     }
 }
 
+function Get-Scopes {
+    # The Scope documents of the solution, also inside measurement projects and solution folders.
+    foreach ($p in (Get-SolutionProjects $script:dte.Solution.Projects)) {
+        $list = $null
+        try { $list = $p.ProjectItems } catch { }
+        foreach ($i in $list) {
+            if (-not $i -or [string]$i.Name -notmatch '(?i)\.tcscopex$') { continue }
+            $file = ''
+            try { $file = [string]$i.FileNames(1) } catch { }
+            [pscustomobject]@{ project = [string]$p.Name; name = [string]$i.Name; file = $file; item = $i }
+        }
+    }
+}
+
 function Split-Path2([string]$path) {
     $i = $path.LastIndexOf('^')
     if ($i -le 0) { Fail 'INVALID_ARGS' ('不能对根节点操作：' + $path) '' }
@@ -1555,6 +1569,35 @@ function Invoke-Op([string]$op, $a) {
             $r.config = [string]$a.config
             Add-Output $r $was
             return $r
+        }
+        'remote_manager' {
+            Need-Dte
+            $rm = $script:dte.GetObject('TcRemoteManager')
+            return @{ version = [string]$rm.Version; versions = @($rm.Versions | ForEach-Object { [string]$_ }) }
+        }
+        'scope_list' {
+            Need-Dte
+            return @{ scopes = @(Get-Scopes | ForEach-Object { @{ project = $_.project; name = $_.name; file = $_.file } }) }
+        }
+        'scope_record' {
+            # Reads variables only. Nothing is written to the PLC, and neither PLC nor axis is started.
+            Need-Dte
+            $hit = $null
+            foreach ($s in (Get-Scopes)) { if ($s.project -eq [string]$a.project -and $s.name -eq [string]$a.item) { $hit = $s; break } }
+            if (-not $hit) { Fail 'OBJECT_NOT_FOUND' ('方案中没有 Scope 工程 ' + $a.item) '' }
+            $m = $hit.item.Object
+            if (-not $m) { Fail 'UNSUPPORTED' 'Scope 工程没有提供自动化接口' '确认装有 TwinCAT 3 Scope View，并先在 XAE 中打开一次该 Scope 工程' }
+            try { $m.ShowControl() } catch { }          # the recording needs its chart loaded
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            $m.StartRecord()
+            try {
+                while ($watch.Elapsed.TotalSeconds -lt [int]$a.seconds) {
+                    Start-Sleep -Milliseconds ([int][Math]::Min(1000, [Math]::Max(1, 1000 * ([int]$a.seconds - $watch.Elapsed.TotalSeconds))))
+                    Send-Progress ('Scope 记录中 ' + [int]$watch.Elapsed.TotalSeconds + ' / ' + $a.seconds + ' 秒')
+                }
+            } finally { $took = [Math]::Round($watch.Elapsed.TotalSeconds, 1); $m.StopRecord() }
+            $null = $m.SaveSVD([string]$a.file)
+            return @{ scope = $hit.name; seconds = $took; file = [string]$a.file }
         }
         'helpers' {
             $asm = Load-Interop

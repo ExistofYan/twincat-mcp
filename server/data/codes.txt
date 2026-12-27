@@ -1,0 +1,370 @@
+# Error and status codes for code_lookup. Lines: code<TAB>text. Sources are given per section.
+[al] EtherCAT AL 状态码（0x0134） | ETG.1020 / https://infosys.beckhoff.com/content/1033/ethercatsystem/1037010571.html
+0000	No error
+0001	Unspecified error
+0002	No memory
+0003	Invalid device setup
+0011	Invalid requested state change
+0012	Unknown requested state
+0013	Bootstrap not supported
+0014	No valid firmware
+0015	Invalid mailbox configuration (Init to Boot)
+0016	Invalid mailbox configuration (Init to PreOP)	检查 ESI 版本和从站固件是否对应
+0017	Invalid sync manager configuration	PDO 分配与从站实际不符：核对 PDO 长度和 0x1C12/0x1C13
+0018	No valid inputs available
+0019	No valid outputs
+001A	Synchronization error	核对 DC 模式、任务周期和抖动
+001B	Sync manager watchdog	从站在看门狗时间内没有收到新的输出：任务停止、周期过长、掉帧或线缆
+001C	Invalid sync manager types
+001D	Invalid output configuration	输出 PDO 长度或映射与从站不符
+001E	Invalid input configuration	输入 PDO 长度或映射与从站不符
+001F	Invalid watchdog configuration
+0020	Slave needs cold start
+0021	Slave needs INIT
+0022	Slave needs PREOP
+0023	Slave needs SAFEOP
+0024	Invalid input mapping
+0025	Invalid output mapping
+0026	Inconsistent settings
+0027	FreeRun not supported
+0028	SyncMode not supported
+0029	FreeRun needs 3-buffer mode
+002A	Background watchdog
+002B	No valid inputs and outputs
+002C	Fatal sync error	从站不再收到同步信号：核对 DC 参考时钟和 Sync0
+002D	No sync error
+0030	Invalid DC SYNC configuration
+0031	Invalid DC latch configuration
+0032	PLL error
+0033	DC sync IO error
+0034	DC sync timeout error
+0035	DC invalid sync cycle time	任务周期不在驱动器支持的范围
+0036	DC Sync0 cycle time
+0037	DC Sync1 cycle time
+0041	MBX_AOE mailbox error
+0042	MBX_EOE mailbox error
+0043	MBX_COE mailbox error
+0044	MBX_FOE mailbox error
+0045	MBX_SOE mailbox error
+004F	MBX_VOE mailbox error
+0050	EEPROM no access
+0051	EEPROM error
+0060	Slave restarted locally	从站自己重启过：查供电
+0061	Device identification value updated
+00F0	Application controller available
+[sdo] SDO 中止码（CoE / CANopen） | CiA 301 / https://microcontrol-germany.github.io/canopen-master/group__SDO__ERR.html
+05030000	Toggle bit not alternated
+05040000	SDO protocol timed out	从站没有回答：先确认节点号、从站状态和邮箱
+05040001	Command specifier not valid or unknown
+05040002	Invalid block size
+05040003	Invalid sequence number
+05040004	CRC error
+05040005	Out of memory
+06010000	Unsupported access to an object
+06010001	Attempt to read a write-only object
+06010002	Attempt to write a read-only object
+06020000	Object does not exist in the object dictionary	索引在这个设备上不存在；用 ESI/EDS 核对
+06040041	Object cannot be mapped to the PDO
+06040042	Mapped objects would exceed the PDO length
+06040043	General parameter incompatibility
+06040047	General internal incompatibility in the device
+06060000	Access failed due to a hardware error
+06070010	Data type or length does not match
+06070012	Length of parameter too high
+06070013	Length of parameter too low
+06090011	Sub-index does not exist
+06090030	Invalid value for parameter
+06090031	Value of parameter written too high
+06090032	Value of parameter written too low
+06090036	Maximum value is less than minimum value
+060A0023	Resource not available: SDO connection
+08000000	General error
+08000020	Data cannot be transferred or stored to the application
+08000021	Data cannot be stored because of local control
+08000022	Data cannot be stored because of the present device state	从站当前状态不允许，如使能中或在 OP
+08000023	Object dictionary not present or generation failed
+08000024	No data available
+[emcy] CANopen / CiA 402 紧急报文错误码（0x603F 同样使用） | CiA 301、CiA 402；厂商会扩展，以驱动器手册为准
+0000	Error reset or no error
+1000	Generic error
+2000	Current, generic
+2100	Current, device input side
+2200	Current inside the device
+2300	Current, device output side
+2310	Continuous over current
+2320	Short circuit / earth leakage
+3000	Voltage, generic
+3100	Mains voltage
+3200	Voltage inside the device
+3210	DC link over-voltage
+3220	DC link under-voltage
+3300	Output voltage
+4000	Temperature, generic
+4100	Ambient temperature
+4200	Device temperature
+4310	Drive excess temperature
+5000	Device hardware
+6000	Device software
+6010	Software reset (watchdog)
+6100	Internal software
+6200	User software
+6300	Data set
+7000	Additional modules
+7120	Motor
+7121	Motor blocked
+7300	Sensor
+7305	Incremental sensor 1 fault
+7500	Communication
+8000	Monitoring
+8100	Communication, generic
+8110	CAN overrun (objects lost)
+8120	CAN in error passive mode
+8130	Life guard error or heartbeat error
+8140	Recovered from bus off
+8150	Transmit COB-ID collision
+8200	Protocol error
+8210	PDO not processed due to length error
+8220	PDO length exceeded
+8300	Torque control
+8311	Excess torque
+8331	Torque fault
+8400	Velocity speed controller
+8500	Position controller
+8600	Positioning controller
+8611	Following error
+8612	Reference limit
+9000	External error
+F000	Additional functions
+FF00	Device specific
+[modbus] Modbus 异常码 | https://www.modbus.org
+01	Illegal function
+02	Illegal data address	地址超范围；注意寄存器地址从 0 还是从 1 起
+03	Illegal data value
+04	Server device failure
+05	Acknowledge (long operation)
+06	Server device busy
+08	Memory parity error
+0A	Gateway path unavailable
+0B	Gateway target device failed to respond
+[ads] ADS 返回码 | https://infosys.beckhoff.com/content/1033/tcplclib_tc2_utilities/374277003.html
+0006	Target port not found	PLC 没有运行或端口号不对（851、852…）
+0007	Target computer not found (no AMS route)	两边都要有路由
+0008	Unknown command ID
+000D	Port not connected
+0012	Port disabled (TwinCAT system service not started)
+0018	Invalid AMS port
+001B	Host unreachable
+001E	Access denied (secure ADS)
+0500	Locked memory cannot be allocated
+0502	Mailbox full
+0507	Port not registered
+050A	Router not active
+0700	General device error
+0701	Service not supported by server
+0702	Invalid index group
+0703	Invalid index offset
+0704	Reading or writing not permitted
+0705	Parameter size incorrect	客户端的数据类型长度和 PLC 不一致
+0706	Invalid data values
+0707	Device not ready
+0708	Device busy
+070A	Insufficient memory
+070B	Invalid parameter values
+070C	Not found
+0710	Symbol not found	变量名写错、没有下载，或变量没有导出符号
+0711	Invalid symbol version	程序重新下载或在线修改过：重新取符号和句柄
+0712	Server in invalid state
+0714	Notification handle invalid
+0716	No further handle available
+0718	Device not initialized
+0719	Device timeout
+0723	Access denied
+0724	Missing license
+0725	License expired
+0731	License not valid for this system ID
+0732	Demo license prohibited
+0740	Client error
+0741	Service contains invalid parameter
+0745	Timeout, remote not responding
+0748	Port not open
+0749	No AMS address
+1000	Internal real-time error
+1010	Service called in wrong context
+1018	Intel VT-x not enabled in BIOS
+274C	TCP: connection timeout
+274D	TCP: connection refused
+2751	TCP: no route to host
+[nc] NC 错误码 | https://infosys.beckhoff.com/content/1033/tcdiagnostics/index.html
+4217	NcControl address
+421B	Gearing factor 0.0 not allowed
+4220	Group not ready for new task
+4221	Set velocity not allowed	速度给定为 0、负数或超过轴参数
+4222	Target position not allowed (master)	目标超出软限位或数值范围
+4223	No controller/feed enable (master)	MC_Power 没有生效，或该方向没有使能
+4224	Movement below one encoder increment
+4225	Drive not ready at axis start	驱动器没有就绪：先看驱动器状态字和总线状态
+4228	Traverse distance not allowed
+4229	Target position not allowed (slave)
+422A	No controller/feed enable (slave)
+422C	External setpoint generation data invalid
+422D	Velocity not constant
+4238	Velocity override not allowed
+4242	Stop already active
+4245	Compensation already active
+424D	Decoupling not allowed
+424E	Function not allowed
+4251	Function not currently supported
+4256	Table slave has no active table
+4257	Function not allowed for this axis
+4259	Slave table in use
+425D	Axis stop already active
+4260	Controller enable missing
+4261	Table not found
+4266	Group task not allowed for slave	轴是从轴，不能单独定位
+4267	Group function not allowed for slave
+426E	Activation impossible, master standing
+4279	New target position invalid or unreachable
+427F	New target position overrun
+4282	Modulo start target position invalid
+428E	Illegal decouple target velocity
+4292	Command buffer full	缓冲里已经有一条指令
+429C	Reference cam not found
+429D	Reference cam did not become free
+429E	IO sync pulse not found
+429F	Buffer mode unknown or unsupported
+42A0	Consequential group/axis error	后果错误：找更早的那一条
+42A7	Blending not possible
+42E2	External generator already active
+42E3	External generator not active
+42EF	Axis locked by active stop	MC_Stop 的 Execute 还为 TRUE
+4356	Controller enable not available	没有 Enable
+4357	Feed enable minus not available	负方向没有许可
+4358	Feed enable plus not available	正方向没有许可
+4359	Target velocity not allowed
+435A	Movement smaller than one encoder increment
+435C	PEH time monitoring triggered	在规定时间内没有进入目标窗口
+435D	Motion monitoring triggered	有给定但轴没有动
+4370	No slave coupling possible (velocity violation)
+4371	No slave coupling possible (acceleration violation)
+43A0	Axis consequential error	后果错误：找更早的那一条
+4406	Invalid scaling factor
+4423	Invalid software minimum end position
+4424	Invalid software maximum end position
+4430	Hardware latch activation initiated by referencing
+4431	External hardware latch already activated
+4433	Repeated external latch activation rejected
+4442	No valid input address in process image	编码器没有链接到过程数据
+4443	No valid output address in process image
+4450	Incremental counter underflow
+4451	Incremental counter overflow
+4460	Axis start below minimum position limit
+4461	Axis start above maximum position limit
+4462	Position fell below minimum limit
+4463	Position exceeded maximum limit
+4464	Encoder hardware error
+4465	Position initialization outside end positions
+4466	Invalid I/O data for multiple cycles	编码器过程数据连续几个周期无效：查 WcState
+4467	Invalid actual position from I/O device
+4468	Invalid I/O input data, counter stalled
+4469	Invalid I/O input data, poor quality
+446A	Invalid I/O input data (NaN)
+4550	Following error exceeded (position)	实际没有跟上给定：先看使能、模式、负载和线缆，不要直接放大允许值
+4551	Following error exceeded (velocity)
+4627	Drive operation mode busy	正在切换模式
+4630	Overtemperature (external)
+4631	Undervoltage (external)
+4634	Overcurrent in phase A (external)
+4635	Overcurrent in phase B (external)
+4636	Torque overload (stall) (external)
+4643	Address IO output structure	驱动器没有链接
+4650	Drive hardware not ready to operate	驱动器没有就绪或自身报警：查驱动器的故障码
+4651	Cyclic communication error (Life Counter)
+4655	Invalid IO data for more than n continuous NC cycles	总线掉帧或从站离开 OP
+4A00	Table ID not allowed	表号是 0，或这个表没有登记
+4A01	Table type not permitted
+4A02	Number of lines in the table not allowed
+4A03	Number of columns in the table is not allowed
+4A04	Step size (position delta) not allowed	登记成等距表，但主轴位置不等距
+4A05	Period not allowed
+4A06	Table is not monotonic	主轴位置要严格递增，不能有重复点
+4A07	Table sub type not allowed
+4A08	Table interpolation type not allowed
+4A09	Incorrect table main type
+4A10	Table initialization
+4A11	Not enough memory
+4A12	Function not executed, function not available
+4A13	Line index not allowed
+4A14	Column index not allowed
+4A15	Number of lines not allowed
+4A16	Number of columns not allowed
+4A17	Error in scaling or in range entry
+4A18	Multi table slave out of range
+4A19	Solo table underflow
+4A1A	Solo table overflow
+4A1B	Incorrect execution mode
+4A1C	Invalid parameter
+4A1D	Fifo is empty
+4A1E	Fifo is full
+4A1F	Point index of the motion function is invalid
+4A20	No diagonalization of matrix
+4A21	Number of spline points too small
+4A22	Fifo must not be overwritten
+4A23	Motion Function has too few points
+4A25	Master start position of the table is invalid
+[ncplc] MC 功能块错误码 | https://infosys.beckhoff.com/content/1033/tcdiagnostics/513151243.html
+4B00	Axis was stopped
+4B01	The axis cannot be started
+4B02	Control mode not permitted	驱动器或轴不支持这种模式
+4B03	Axis is not moving
+4B04	Invalid mode
+4B05	Command not permitted
+4B06	Parameter is not correct
+4B07	Timeout axis function block
+4B08	Axis is in protected mode	例如被 MC_Stop 锁住
+4B09	Axis is not ready
+4B0A	Error during referencing
+4B0B	Incorrect definition of the trigger input
+4B0C	Position latch was disabled
+4B0D	NC state feedback timeout
+4B0E	Additional product not installed	缺少选件
+4B0F	No NC Cycle Counter Update	NC 没有运行，或 PLC 变量没有和轴链接
+4B30	Pointer is invalid
+4B31	Memory size invalid
+4B32	Cam plate ID is invalid
+4B34	Number of points is invalid
+4B38	Step size invalid
+4B40	Terminal type not supported
+4B42	Axis is enabled
+4B43	Incorrect size of the compensation table
+4B44	Positional deviation
+4B45	Not implemented
+4B46	Window not in the specified modulo range
+4B47	Buffer overflow
+4B60	Motion command did not become active
+4B61	Motion command could not be monitored by the PLC
+4B62	Buffered command was terminated with an error
+4B63	Buffered command completed without feedback
+4B64	BufferMode not supported by the command
+4B65	Command number is zero
+4B66	Function block was not called cyclically	Busy 期间没有每周期调用功能块
+4B80	Invalid vertex smoothing parameter
+4B81	Requested velocity not in valid range
+4B82	Invalid parameter
+4B90	Drive type not supported	例如虚拟轴或驱动器不支持模式切换
+4B94	Torque limits inconsistent
+4B9F	Cancellation of a homing failed
+4BB4	Feedback and/or storage location deviation
+4BB5	Reinitialization of NC actual position failed
+4BBB	Not supported drive type
+4BBC	Command was aborted
+4BBD	Timeout
+[nc-range] NC 错误码分段 | https://infosys.beckhoff.com/content/1033/tcdiagnostics/index.html
+40	General NC error
+41	Channel error
+42	Group error
+43	Axis error
+44	Encoder error
+45	Controller error
+46	Drive error
+4A	Table error
+4B	NC PLC error (function blocks)

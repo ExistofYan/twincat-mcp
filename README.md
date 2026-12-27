@@ -10,8 +10,8 @@ An MCP server and Agent Skill that let AI agents read, edit, test and build Twin
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-2E86AB)
-![Tools](https://img.shields.io/badge/MCP_tools-165-E4572E)
-![Checks](https://img.shields.io/badge/self--checks-904_passed_(simulated)-F3A712)
+![Tools](https://img.shields.io/badge/MCP_tools-178-E4572E)
+![Checks](https://img.shields.io/badge/self--checks-1782_passed_(simulated)-F3A712)
 ![License](https://img.shields.io/badge/license-MIT-4CAF50)
 
 <img src="docs/images/visu_axis.webp" alt="自动生成的 NC 轴操作画面" width="100%">
@@ -25,20 +25,23 @@ An MCP server and Agent Skill that let AI agents read, edit, test and build Twin
 | 功能 | 能做什么 | 能做到什么程度 |
 |---|---|---|
 | **读懂工程** | 对象、任务、库、I/O、交叉引用、调用图 | 一次返回整个工程的概况；梯形图、FBD、SFC、CFC 可转成文字 |
-| **写和改代码** | POU、功能块、GVL、DUT、方法、属性 | 一次调用完成多处修改并编译；40 个代码模板；每步可撤销 |
+| **写和改代码** | POU、功能块、GVL、DUT、方法、属性 | 一次调用完成多处修改并编译；47 个代码模板；每步可撤销 |
 | **自动纠错** | 编译失败后自动修正并重新编译 | 只改能唯一确定的错误，最多 3 轮，保留前后差异 |
 | **测试逻辑** | 逐周期运行 ST 源码并比对期望值 | 不需要 PLC；能按现有行为生成测试，列出没跑到的行 |
 | **代码审查** | 除以 0、空指针、越界、多任务冲突等 | 60 条规则，编号对应倍福 TE1200；可统计复杂度 |
 | **重构** | 改名、移动、复制对象，对比两个版本 | 按类型改名，不误改同名变量；按含义对比，指出不兼容的改动 |
 | **电机控制** | MC 指令、CSP / CSV / CST、齿轮、探针 | 一次生成程序、画面、示波器工程和离线测试 |
 | **操作画面** | 新建、修改、检查、预览可视化画面 | 按变量自动生成；不开 XAE 就能看布局 |
+| **数据分析** | 示波器和试验数据：跟随误差、超调、重复精度、减速比、空程 | 支持 Scope 导出、CSV、XLSX；不平滑、不补数，没给限值就写“未判定” |
+| **现场诊断** | 错误码、驱动器描述文件（ESI、EDS）、现场从站对比、总线记录回放 | 指出工程和现场哪里不一致，全部只读 |
+| **交付检查** | 版本、缺文件、绝对路径、仿真开关、点表、在线变更的影响 | 可保存一份基准，换电脑后再比较 |
 | **I/O 与总线** | EtherCAT、CANopen、PROFINET、PROFIBUS | 一次批量执行最多 200 步，先检查再执行 |
 | **工程配置** | 任务周期、NC 轴、变量链接、库 | 链接后读回核对；变量映射可导出、比较、恢复 |
 | **C++ 模块** | 读写源码、增加输入输出、编译 | 编译错误对应到文件和行号；自动生成的代码段受保护 |
-| **运行监视** | 读变量、采样、EtherCAT 状态、CPU 负载 | 只读；写变量、下载、启停默认关闭 |
+| **运行监视** | 读变量、采样、条件触发记录、Scope 录制和导出、EtherCAT 状态 | 只读；写变量、下载、启停默认关闭 |
 | **长任务** | 排队、断线找回、取消 | 用同一个编号找回结果，不重复执行 |
 
-全部工具和参数见 [工具清单](docs/工具清单.md)。
+全部工具和参数见 [工具清单](docs/工具清单.md)，也可以看 [函数树](docs/函数树.txt) 或 [展示网站](https://twincat-mcp.netlify.app)。
 
 ## 自动纠错示例
 
@@ -121,7 +124,8 @@ cd twincat-mcp
 
 | 检查 | 结果 |
 |---|---|
-| 自检 904 项（XAE 和 ADS 是**模拟**的） | 全部通过 |
+| 自检 1782 项（XAE 和 ADS 是**模拟**的） | 全部通过 |
+| 300 道工程题（工程副本、离线仿真和合成数据） | 全部跑通，其中 283 题还要在真实环境里确认，见 [逐题结果](docs/题库300题结果.xlsx) |
 | 真实 XAE | 部分功能用过并按反馈修正，修正后的版本还没有全部复测。请先运行 `onsite_check.bat` |
 
 本工具不能代替工程师审核，不要直接用于生产设备。
@@ -135,7 +139,7 @@ cd twincat-mcp
 | `client/` | Skill、Agent 指令、配置示例 |
 | `projects/` | 自检用的虚拟示例工程 |
 | `tests/` | 自检 |
-| `docs/` | 工具清单、架构、安装、扩展开发 |
+| `docs/` | 工具清单、函数树、功能总清单、逐题结果、架构、安装、扩展开发 |
 
 ## 贡献者
 

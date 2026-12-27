@@ -26,8 +26,20 @@ GROUPS = {
     '参数': ('MC_ReadParameter', 'MC_WriteParameter', 'MC_ReadBoolParameter', 'MC_WriteBoolParameter', 'MC_WriteParameterPersistent', 'MC_WriteBoolParameterPersistent', 'MC_ReadParameterSet',
            'MC_ReadAxisComponents', 'MC_ReadDriveAddress'),
     '探针': ('MC_TouchProbe', 'MC_AbortTrigger'),
-    '耦合': ('MC_GearIn', 'MC_GearInDyn', 'MC_GearOut', 'MC_PhasingAbsolute', 'MC_PhasingRelative', 'MC_HaltPhasing'),
-    '计算': ('MC_CalcDynamicsByRampTime',)}
+    '耦合': ('MC_GearIn', 'MC_GearInDyn', 'MC_GearInMultiMaster', 'MC_GearOut', 'MC_PhasingAbsolute', 'MC_PhasingRelative', 'MC_HaltPhasing'),
+    '补偿': ('MC_BacklashCompensation', 'MC_TableBasedPositionCompensation', 'MC_PositionCorrectionLimiter'),
+    '编码器': ('MC_ConvertIncPosToPos', 'MC_ConvertPosToIncPos', 'MC_SetEncoderScalingFactor', 'MC_ReinitializeEncoder'),
+    '驱动器过程数据': ('MC_ReadNcIoInput', 'MC_WriteNcIoOutput', 'MC_SetAcceptBlockedDriveSignal'),
+    '计算': ('MC_CalcDynamicsByRampTime', 'MC_OverrideFilter', 'MC_ReadStopInfo'),
+    '电子凸轮（Tc2_MC2_Camming）': ('MC_CamTableSelect', 'MC_CamIn', 'MC_CamOut', 'MC_CamExchange', 'MC_CamScaling', 'MC_CamInfo')}
+CAM_MANUAL = 'https://infosys.beckhoff.com/content/1033/tf5050_tc3_nc_camming/6961172235.html'
+# {block: (library version, TwinCAT version)} where the manual names one; an older target does not know the block.
+SINCE = {'MC_ReadNcIoInput': ('3.3.72', '3.1.4024.73'), 'MC_ReadStopInfo': ('3.3.75', '3.1.4024.79'), 'MC_ReinitializeEncoder': ('3.3.75', '3.1.4024.79'), 'MC_ConvertIncPosToPos': ('3.3.59', ''),
+         'MC_ConvertPosToIncPos': ('3.3.59', ''), 'MC_TorqueControl': ('', '3.1.4024'), 'MC_WriteNcIoOutput': ('', '3.1.4024'), 'MC_TableBasedPositionCompensation': ('', '3.1.4024')}
+
+
+def _version(text):
+    return tuple(int(x) for x in re.findall(r'\d+', str(text or '')))
 ABOUT = {
     'MC_Power': ('使能轴', 'Enable 和方向使能都要给 TRUE；Override 是 0～100 的百分数。Status=TRUE 之后才能运动'),
     'MC_Reset': ('清除轴故障', '故障原因没有消除时会再次出错'),
@@ -53,7 +65,23 @@ ABOUT = {
     'MC_TouchProbe': ('探针锁存位置', '驱动器或编码器要支持锁存，相关 PDO 要映射；TriggerInput 先填好'), 'MC_AbortTrigger': ('取消探针', ''),
     'MC_GearIn': ('电子齿轮', '主从比 = RatioNumerator / RatioDenominator'), 'MC_GearInDyn': ('可变速比齿轮', 'Enable 期间可以随时改 GearRatio'),
     'MC_GearOut': ('解除耦合', '解除后从轴保持当时的速度继续走，要再用 MC_Halt 停'), 'MC_PhasingAbsolute': ('主从相位偏移（绝对）', ''), 'MC_PhasingRelative': ('主从相位偏移（相对）', ''),
-    'MC_HaltPhasing': ('停止相位偏移', ''), 'MC_CalcDynamicsByRampTime': ('由加速时间算加速度', '没有 Axis 引脚')}
+    'MC_HaltPhasing': ('停止相位偏移', ''), 'MC_GearInMultiMaster': ('一个从轴同时跟随最多四根主轴', 'Master1～Master4 是引用输入，用 REF= 赋值；不用的主轴不接。从轴速度 = 各主轴速度 × 各自速比之和。SyncMode 需要 3.1.4024.11 以上'),
+    'MC_BacklashCompensation': ('反向间隙补偿', '轴参数里要先打开位置修正；不要和 XAE 轴参数里的间隙补偿同时使用。Ramp 限制补偿变化的速度'),
+    'MC_TableBasedPositionCompensation': ('按位置表补偿丝杠或编码器误差', '表要等距并且位置单调递增，NoOfTableElements 和 TableSize 要和数组一致；轴参数里要先打开位置修正'),
+    'MC_PositionCorrectionLimiter': ('把位置修正值平滑地加到轴上', 'UNLIMITED 直接加；FAST 用 Acceleration 限制；FULLLENGTH 在 CorrectionLength 这段行程内均匀加完'),
+    'MC_ConvertIncPosToPos': ('编码器增量值换算成轴位置', 'Axis 是输入引脚；不考虑编码器溢出圈数'), 'MC_ConvertPosToIncPos': ('轴位置换算成编码器增量值', 'Axis 是输入引脚；离当前位置太远时报错'),
+    'MC_SetEncoderScalingFactor': ('修改编码器比例因子', '会改变之后全部位置的换算，只在停机、去使能时由授权人员使用；ABSOLUTE 直接写入，RELATIVE 乘到当前值上'),
+    'MC_ReinitializeEncoder': ('重新初始化编码器', '位置值会重新计算；4024.53 中没有这条指令'),
+    'MC_ReadNcIoInput': ('读 NC 与驱动器之间的输入过程数据', '只读；4024.53 中没有这条指令'), 'MC_WriteNcIoOutput': ('写 NC 与驱动器之间没有被 NC 使用的输出', '只能写 NC 没有占用的位，先核对控制字的分配'),
+    'MC_SetAcceptBlockedDriveSignal': ('告诉 NC 接受驱动器闭锁信号而不报错', '函数。会让 NC 在驱动器闭锁时不报故障，只用于审查，不要做成画面按钮'),
+    'MC_OverrideFilter': ('倍率旋钮滤波', '没有 Axis 引脚。把模拟量按 OverrideSteps 分级，稳定 OverrideRecoveryTime 之后才输出，0 和 100% 立即生效'),
+    'MC_ReadStopInfo': ('计算从当前速度停下需要的距离和时间', '不是停机原因；4024.53 中没有这条指令'), 'MC_CalcDynamicsByRampTime': ('由加速时间算加速度', '没有 Axis 引脚'),
+    'MC_CamTableSelect': ('把 PLC 里的点表登记成 NC 凸轮表', '先填好 MC_CAM_REF。TwinCAT 3 手册的声明里没有 Master、Slave、MasterAbsolute、SlaveAbsolute 引脚，它们只在 TwinCAT 2 的手册里；以本机库为准。表用凸轮编辑器建好时不需要它'),
+    'MC_CamIn': ('从轴按凸轮表跟随主轴；已耦合时用来换表', '耦合时要停着，并且从轴在曲线对应的位置上，否则会跳变。换表时 ActivationMode 和 ActivationPosition 放在 Options 里，Active 表示还在等切换点，InSync 表示已经生效'),
+    'MC_CamOut': ('解除凸轮耦合', '解除时从轴在动的话会保持当时的速度一直走，要再用 MC_Halt 或 MC_Stop 停'),
+    'MC_CamExchange': ('换凸轮表', '按位置切换时要在主轴到达之前发出；手册里 Options 的类型前后不一致，用前在 XAE 库管理器中确认'),
+    'MC_CamScaling': ('改凸轮的比例和偏移', '运动中改比例会让从轴位置跳变，AUTOOFFSET 由系统补偏移'),
+    'MC_CamInfo': ('读当前凸轮的状态和参数', '从轴已耦合才有效；解耦前读一次，恢复耦合时可以用')}
 
 
 # ------------------------------------------------------------------ reference
@@ -62,6 +90,8 @@ def _text(e):
 
 
 def _type(t):
+    if t[0] == 'pointer':
+        return t[3] + ' TO ' + _type(t[2])
     return t[2] if t[0] == 'name' else str(t[2]) if t[0] != 'array' else 'ARRAY'
 
 
@@ -79,36 +109,49 @@ def _example(u):
 
 
 @c.tool('mc_reference', 'NC 运动控制指令（Tc2_MC2）离线速查：每条 MC 指令的作用、全部输入输出引脚和类型、默认值、调用示例、注意事项，以及枚举取值（方向、缓冲模式、回零方式、驱动器模式、轴参数号等）。'
-        '不给 name 时按用途列出全部指令。写 MC 代码前先查，引脚名不要凭记忆写。', params={'name': c.S('指令、枚举或结构名，如 MC_MoveAbsolute、E_DriveOperationMode、ST_AxisStatus', 60)}, group='system')
-def mc_reference(name=None):
-    us = mc2.units()
+        '不给 name 时按用途列出全部指令。写 MC 代码前先查，引脚名不要凭记忆写。', params={'name': c.S('指令、枚举或结构名，如 MC_MoveAbsolute、E_DriveOperationMode、ST_AxisStatus', 60), 'target': c.S('目标 TwinCAT 版本，如 3.1.4024.53；给出时标明哪些指令在这个版本里还没有', 20)}, group='system')
+def mc_reference(name=None, target=None):
+    us = {**mc2.units(), **{k: v for k, v in mc2.cams().items() if not k[0].startswith('_')}}
+    missing = [n for n, (_, tc) in SINCE.items() if target and _version(tc) > _version(target)]
     if not name:
         types = [u.obj for (o, m), u in us.items() if not m and u.kind == 'DUT']
-        return {'library': 'Tc2_MC2', 'groups': [{'group': g, 'blocks': [{'name': n, 'about': ABOUT[n][0]} for n in ns]} for g, ns in GROUPS.items()], 'types': types, 'source': MANUAL,
+        return {'library': 'Tc2_MC2，电子凸轮在 Tc2_MC2_Camming', 'count': sum(map(len, GROUPS.values())), 'groups': [{'group': g, 'blocks': [{'name': n, 'about': ABOUT[n][0], **({'not_in_target': True} if n in missing else {})} for n in ns]} for g, ns in GROUPS.items()],
+                'needs_version': {n: {k: v for k, v in (('library', lib), ('twincat', tc)) if v} for n, (lib, tc) in SINCE.items()}, **({'not_in_target': missing, 'target': target} if target else {}),
+                'types': types, 'source': [MANUAL, CAM_MANUAL], 'licence': '电子凸轮运行时需要 TF5050 NC Camming 授权',
                 'rules': ['Execute 的上升沿启动指令；功能块每个 PLC 周期都要调用，不能放在只执行一次的分支里',
                           'Busy、Done、Error、CommandAborted 同时最多一个为 TRUE；Execute 已松开时结果只保持一个周期',
                           '每根轴一个 AXIS_REF，和 NC 轴链接（nc_axis_link）；每周期先调用一次 Axis.ReadStatus()',
                           '改了参数要重新给 Execute 上升沿才生效（ContinuousUpdate 的指令除外）'],
-                'not_covered': '步进、反向间隙补偿、位置表补偿、多主轴齿轮等少用的指令没有收录，不会误报；凸轮在 Tc2_MC2_Camming，用 plc_snippet cam_table'}
+                'not_covered': '步进回零等另外的库（Tc2_MC2_Drive、Tc3_McCollisionAvoidance 等）没有收录，不会误报。凸轮只收录点表凸轮的 6 条；运动函数（MC_ReadMotionFunction 等）和多凸轮叠加（MC_CamAdd、MC_CamRemove）没有收录'}
     u = us.get((name.upper(), ''))
     if u is None or name.upper() == 'AXIS_REF':
         if name.upper() == 'AXIS_REF':
             return {'name': 'AXIS_REF', 'kind': '轴变量', 'about': '每根轴一个，放在 GVL 里。NcToPlc/PlcToNc 和 NC 轴链接；Status 在调用 ReadStatus() 后更新',
                     'members': ['PlcToNc', 'NcToPlc', 'ADS', 'Status', 'DriveAddress'], 'actions': ['ReadStatus()'],
-                    'more': 'NcToPlc 的成员查 NCTOPLC_AXIS_REF（SetPos 位置指令、ActPos 位置反馈、PosDiff 跟随误差……），Status 查 ST_AxisStatus'}
+                    'more': 'NcToPlc 的成员查 NCTOPLC_AXIS_REF（SetPos 位置指令、ActPos 位置反馈、PosDiff 跟随误差……），Status 查 ST_AxisStatus',
+                    'simulation': '离线仿真默认没有跟随误差；要在 st_test 里模拟，先把 <轴变量>._fLagT 设为滞后时间（秒，如 0.01），超过 5 个单位时按跟随误差故障 16#4550 停轴'}
         near = [x.obj for (o, m), x in us.items() if not m and name.upper().replace('MC_', '') in o][:10]
         raise c.ToolError('NOT_FOUND', '没有收录：' + name, '相近：' + '、'.join(near) if near else '不带参数调用可列出全部')
+    source = CAM_MANUAL if u.library != 'Tc2_MC2' else MANUAL
     if u.kind == 'DUT':
         h = u.header
         if h.get('kind') == 'ENUM':
-            return {'name': u.obj, 'kind': '枚举', 'values': stsim_enum(u), 'source': MANUAL}
-        return {'name': u.obj, 'kind': '结构', 'members': [{'name': v['name'], 'type': _type(v['type'])} for v in u.vars], 'source': MANUAL, 'installed_versions': [r['version'] for r in plclibs.installed('Tc2_MC2') or []] or None,
-                'verify': '成员取自在线手册，各库版本不同；用到不常见的成员时先用 plc_library_types(library="Tc2_MC2", types=["' + u.obj + '"]) 让本机编译器核对'}
+            return {'name': u.obj, 'kind': '枚举', 'values': stsim_enum(u), 'source': source, **({'note': '手册没有给出数值，这里的数值只是按成员顺序编号；程序里写成员名，不要写数字'} if u.obj in ('MC_CamActivationMode', 'MC_CamScalingMode') else {})}
+        return {'name': u.obj, 'kind': '结构', 'members': [{'name': v['name'], 'type': _type(v['type'])} for v in u.vars], 'source': source, 'installed_versions': [r['version'] for r in plclibs.installed(u.library) or []] or None,
+                'verify': '成员取自在线手册，各库版本不同；用到不常见的成员时先用 plc_library_types(library="' + u.library + '", types=["' + u.obj + '"]) 让本机编译器核对'}
     about, note = ABOUT.get(u.obj, ('', ''))
     out = {'name': u.obj, 'kind': '函数' if u.header.get('kind') == 'FUNCTION' else '功能块', 'about': about, 'in_out': _pins(u, 'VAR_IN_OUT'), 'inputs': _pins(u, 'VAR_INPUT'), 'outputs': _pins(u, 'VAR_OUTPUT'),
-           'example': _example(u), 'simulated_in_st_test': mc2.simulated(u), 'source': MANUAL}
+           'example': _example(u), 'simulated_in_st_test': mc2.simulated(u), 'source': source}
+    if source is CAM_MANUAL:
+        out['library'], out['licence'] = u.library, 'TF5050 NC Camming'
     if note:
         out['note'] = note
+    if u.obj in SINCE:
+        lib, tc = SINCE[u.obj]
+        out['needs_version'] = {k: v for k, v in (('library', lib), ('twincat', tc)) if v}
+    if target:
+        out['in_target'] = u.obj not in missing
+    out['operate'] = next(t for n, _, t in where() if n == u.obj)
     enums = {_type(v['type']): stsim_enum(t) for v in u.vars if (t := us.get((_type(v['type']).upper(), ''))) is not None and t.header.get('kind') == 'ENUM' and t.obj != 'MC_AxisParameter'}
     if enums:
         out['enums'] = enums
@@ -117,7 +160,7 @@ def mc_reference(name=None):
 
 def stsim_enum(u):
     p = stsim.Project()
-    p.libs = {mc2.LIB}
+    p.libs = {mc2.LIB, mc2.CAM}
     named = {n.upper(): n for n, _ in u.header['members']}
     return {named[k]: v for k, v in p.enum(u.obj).items()}
 
@@ -145,7 +188,25 @@ def _usage(model):
     return used, axes, funcs
 
 
-@c.tool('mc_check', '检查工程里的运动控制代码：MC 指令的引脚名和类型是否正确、有没有漏接 Axis、功能块声明了却没有每周期调用、轴有没有刷新状态，并列出用到了哪些 MC 指令、哪些没有用到。只读，不需要 XAE。', ('project',),
+def _called(s):
+    return {lint.show(n[2]).upper().split('.')[-1].split('[')[0] for e in lint.exprs(s) for n in lint.walk(e) if n[0] == 'call'}
+
+
+def _always(body):
+    """Names that are called in every cycle, whichever way the conditions go."""
+    out = set()
+    for s in body:
+        out |= _called(s)
+        if s[0] == 'for':
+            out |= _always(s[6])
+        elif s[0] == 'if' and s[3] or s[0] == 'case' and s[4]:
+            out |= set.intersection(*(_always(b) for b in lint.blocks(s)))
+        if s[0] == 'return':
+            break
+    return out
+
+
+@c.tool('mc_check', '检查工程里的运动控制代码：MC 指令的引脚名和类型是否正确、有没有漏接 Axis、功能块声明了却没有调用、只在条件分支里调用、轴有没有刷新状态，并列出用到了哪些 MC 指令、哪些没有用到。只读，不需要 XAE。', ('project',),
         params={'project': c.S('.plcproj（或 .sln/.tsproj）')}, group='project')
 def mc_check(project):
     model, pp, _ = autofix.load(project)
@@ -155,6 +216,13 @@ def mc_check(project):
     issues = [{'level': 'error', 'file': d['file'], 'object': d['object'], 'line': d['line'], 'message': d['message']} for d in model.compile()]
     for n, rows in used.items():
         issues += [{'level': 'warning', 'object': o, 'message': f'{v}（{n}）声明了但没有调用'} for o, v, called in rows if not called]
+    pins = {u.obj: {v['name'] for v in mc2.pins(u, 'VAR_INPUT')} for u in mc2.blocks()}
+    kind = {(o.split('.')[0], v.upper()): n for n, rows in used.items() for o, v, _ in rows if 'Execute' in pins.get(n, ())}
+    for u in model.units.values():
+        if u.skip or not u.code or getattr(u, 'library', None):
+            continue
+        some = {x for s in lint.statements(u.code) for x in _called(s)} - _always(u.code)
+        issues += [{'level': 'warning', 'object': u.label, 'message': f'{v}（{kind[u.obj, v]}）只在条件分支里调用：条件不成立时它停在当时的状态，Busy 不会清除，Done 也收不到。改成每周期都调用，用 Execute 控制启动'} for v in sorted(some) if (u.obj, v) in kind]
     code = '\n'.join(u.impl_text for u in model.units.values())
     for u in model.units.values():
         if getattr(u, 'library', None):
@@ -299,8 +367,10 @@ def _page_specs(parts, axes):
     nav = [x for i in range(1, axes + 1) for x in ((f'Visu_Axis{i}', f'轴 {i} 指令'), (f'Visu_Axis{i}_State', f'轴 {i} 参数和状态'))] if 'nc' in parts else []
     nav += [('Visu_Couple', '耦合和演示')] if {'couple', 'demo'} & set(parts) else []
     nav += [('Visu_Drive', 'CSP/CSV/CST 直接控制')] if 'servo' in parts else []
+    nav += [('Visu_McList', '指令总表')] if 'nc' in parts else []
     if len(nav) > 8:
-        nav = [n for n in nav if not n[0].endswith('_State')][:8]
+        nav = [n for n in nav if not n[0].endswith('_State')]
+        nav = nav[:7] + nav[-1:] if len(nav) > 8 else nav
     out = []
     if 'nc' in parts:
         cmds = re.findall(r"^\s+(\w+)\s*:\s*ST_McCmd", _data()['ST_NcCommand'][2], re.M)
@@ -367,7 +437,49 @@ def _page_specs(parts, axes):
         for n, (m, k, t) in enumerate([r for r in rows if r[1] == 'BOOL']):
             els += _lamp(870 + (n % 2) * 200, n0 + (n // 2) * 28, {'bLimited': '限制起作用', 'bTrip': 'PLC 已切断', 'bModeOk': '模式已确认'}.get(m, t), f'GVL_Motion.stServoState.{m}', 'Red' if m in RED else 'Green', 196)
         out.append(('Visu_Drive', els, None))
+    if 'nc' in parts:
+        out.append(_list_page(nav, parts))
     return out
+
+
+# Blocks that get no control on a page, and why. Shown on the overview page instead of a button.
+NO_BUTTON = {'MC_CamTableSelect': '未放按钮：要先有凸轮表，用 plc_snippet cam_coupling 生成', 'MC_CamIn': '未放按钮：用 plc_snippet cam_coupling 生成', 'MC_CamOut': '未放按钮：用 plc_snippet cam_coupling 生成', 'MC_CamExchange': '未放按钮：换表时机由工艺程序决定', 'MC_CamScaling': '未放按钮：运动中改比例会跳变', 'MC_CamInfo': '未放按钮：在程序里读取', 'MC_WriteParameterPersistent': '禁用：改写并保存轴参数，由授权人员在 XAE 中改', 'MC_WriteBoolParameterPersistent': '禁用：改写并保存轴参数，由授权人员在 XAE 中改', 'MC_ReadAxisComponents': '未放入：引脚名要在库管理器中核对',
+             'MC_SelectControlLoop': '禁用：维护功能，轴上要先配好多个控制器', 'MC_ExtSetPointGenFeedWithTorque': '由程序每周期调用，不做按钮；引脚名待核对', 'MC_BacklashCompensation': '禁用：维护功能，先在轴参数中打开位置修正',
+             'MC_TableBasedPositionCompensation': '禁用：维护功能，需要实测的误差表', 'MC_PositionCorrectionLimiter': '由程序每周期调用，不做按钮', 'MC_OverrideFilter': '由程序每周期调用，不做按钮（接模拟旋钮）',
+             'MC_ConvertIncPosToPos': '计算用，在程序中按需调用', 'MC_ConvertPosToIncPos': '计算用，在程序中按需调用', 'MC_SetAcceptBlockedDriveSignal': '禁用：会让 NC 不报驱动器闭锁，只供审查',
+             'MC_SetEncoderScalingFactor': '禁用：改变全部位置换算，由授权人员停机处理', 'MC_WriteNcIoOutput': '禁用：直接写驱动器过程数据', 'MC_ReadNcIoInput': '需要 3.1.4024.73 以上，4024.53 没有',
+             'MC_ReadStopInfo': '需要 3.1.4024.79 以上，4024.53 没有', 'MC_ReinitializeEncoder': '禁用，且需要 3.1.4024.79 以上', 'MC_GearInMultiMaster': '未放入：需要 3 根以上的轴，用 mc_reference 看调用示例'}
+QUERY = re.compile(r'MC_Read|MC_Convert|MC_Calc|MC_OverrideFilter')
+CARE = {'MC_SetPosition', 'MC_Home', 'MC_WriteParameter', 'MC_WriteBoolParameter', 'MC_TorqueControl', 'MC_WriteDriveOperationMode', 'MC_ExtSetPointGenEnable'}
+
+
+def where(parts=('nc', 'couple')):
+    """[(block, kind, page and control, or the reason why there is none)] for every block of the library."""
+    names = {}
+    for page, src in (('Visu_Axis1', 'ST_NcCommand'), ('Visu_Couple', 'ST_CoupleCommand')):
+        for k, n in re.findall(r"^\s+(\w+)\s*:\s*ST_McCmd\s*:=\s*\(sName := '([^']+)'", _data()[src][2], re.M):
+            names.setdefault(re.split(r'[ (]', n)[0], (page, k))
+    names.update({'MC_ExtSetPointGenEnable': ('Visu_Axis1', 'ExtGen'), 'MC_ExtSetPointGenDisable': ('Visu_Axis1', 'ExtGen'), 'MC_ExtSetPointGenFeed': ('Visu_Axis1', 'ExtGen'), 'MC_WriteDriveOperationMode': ('Visu_Axis1', 'ModeCsp / ModeCsv')})
+    out = []
+    for u in mc2.blocks():
+        kind = '查询/计算' if QUERY.match(u.obj) else '维护' if NO_BUTTON.get(u.obj, '').startswith('禁用') else '控制'
+        if u.obj in names:
+            page, k = names[u.obj]
+            out.append((u.obj, kind, f'{page}：{k}' + ('（需授权）' if u.obj in CARE else '') if page != 'Visu_Couple' or 'couple' in parts else '未放入：生成时加 couple（需要两根轴）'))
+        else:
+            out.append((u.obj, kind, NO_BUTTON.get(u.obj) or 'Visu_Axis1_State：参数和状态页'))
+    return out
+
+
+def _list_page(nav, parts):
+    els, rows = _head('MC 指令总表：在哪里操作，或为什么没有按钮', nav, 'Visu_McList'), where(parts)
+    half = -(-len(rows) // 2)
+    for i, (n, kind, text) in enumerate(rows):
+        x, y = 8 + (i // half) * 636, 94 + (i % half) * 25
+        off = not text.startswith('Visu_')
+        for dx, w, t in ((0, 232, n), (232, 72, kind), (304, 324, text)):
+            els.append({'type': 'Rectangle', 'x': x + dx, 'y': y, 'width': w, 'height': 25, 'text': t, 'h_align': 'LEFT', 'font_size': 10, 'fill_color': '#ECEDEF' if off else '#FFFFFF', 'frame_color': '#C5CCD6', **({'text_color': '#5A6068'} if off else {})})
+    return 'Visu_McList', els, None
 
 
 def _charts(parts, axes):
@@ -485,11 +597,11 @@ def motion_template(project, parts=None, axes=None, call_from='MAIN', overwrite=
     if specs:
         first = next(n for n, _, i in specs if not i)
         x = pages.Ctx(pp)
-        if not (pages._manager(x) or {}).get('start_visu') or 'nc' in parts and overwrite:
+        if ((pages._manager(x) or {}).get('start_visu') or 'VF_').startswith('VF_') or 'nc' in parts and overwrite:
             pages.visu_manager(pp, start_visu=first)
     cyc = next((t['cycle_ms'] for t in model.tasks), 2)
     for n, ch in charts:
-        system.scope_create(pp, n, ch, sample_ms=cyc, overwrite=overwrite)
+        system.scope_create(pp, n, ch, overwrite=overwrite)
     for f, t in tests.items():
         path = fs.resolve(f, must_exist=False, kinds=kinds)[1]
         fs.save(f, json.dumps(t, ensure_ascii=False, indent=1) + '\n', {'encoding': 'utf-8', 'bom': False, 'newline': '\n'}, create=not path.exists(), kinds=kinds)

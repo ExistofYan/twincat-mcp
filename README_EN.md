@@ -8,8 +8,8 @@
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-2E86AB)
-![Tools](https://img.shields.io/badge/MCP_tools-165-E4572E)
-![Checks](https://img.shields.io/badge/self--checks-904_passed_(simulated)-F3A712)
+![Tools](https://img.shields.io/badge/MCP_tools-178-E4572E)
+![Checks](https://img.shields.io/badge/self--checks-1782_passed_(simulated)-F3A712)
 ![License](https://img.shields.io/badge/license-MIT-4CAF50)
 
 <img src="docs/images/visu_axis.webp" alt="Generated operator screen for an NC axis" width="100%">
@@ -23,20 +23,23 @@
 | Feature | What it does | How far it goes |
 |---|---|---|
 | **Understanding projects** | Objects, tasks, libraries, I/O, cross-references, call graph | One call returns an overview of the whole project; LD, FBD, SFC and CFC can be turned into text |
-| **Writing and editing code** | POUs, function blocks, GVLs, DUTs, methods, properties | One call makes several edits and builds; 40 code templates; every step can be undone |
+| **Writing and editing code** | POUs, function blocks, GVLs, DUTs, methods, properties | One call makes several edits and builds; 47 code templates; every step can be undone |
 | **Automatic error fixing** | Corrects the code after a failed build and builds again | Only fixes errors with a single certain answer, up to 3 rounds, and keeps the diff |
 | **Logic tests** | Runs ST source cycle by cycle and compares it with expected values | No PLC needed; can generate tests from existing behaviour and list the lines that never ran |
 | **Code review** | Division by zero, null pointers, out-of-range access, multi-task conflicts | 60 rules numbered after Beckhoff TE1200; complexity metrics |
 | **Refactoring** | Rename, move and copy objects, compare two versions | Renames by type, so variables that share a name are left alone; compares by meaning and points out breaking changes |
 | **Motion control** | MC function blocks, CSP / CSV / CST, gearing, touch probe | Generates the program, screens, a Scope project and offline tests together |
 | **Operator screens** | Create, edit, check and preview visualizations | Generated from variables; check the layout without opening XAE |
+| **Data analysis** | Scope and test data: following error, overshoot, repeatability, gear ratio, backlash | Reads Scope exports, CSV and XLSX; no smoothing or filling in, and no verdict unless you give the limits |
+| **Field diagnosis** | Error codes, drive description files (ESI, EDS), comparison with the slaves on site, bus recording replay | Shows where the project and the machine differ; read-only |
+| **Handover check** | Versions, missing files, absolute paths, simulation switches, I/O lists, effects of an online change | Can save a baseline to compare with on another computer |
 | **I/O and fieldbus** | EtherCAT, CANopen, PROFINET, PROFIBUS | Up to 200 steps in one batch, all checked before any is executed |
 | **Project configuration** | Task cycles, NC axes, variable links, libraries | Reads links back after linking; mappings can be exported, compared and restored |
 | **C++ modules** | Read and edit source, add inputs and outputs, build | Build errors point to file and line; generated code sections are protected |
-| **Runtime monitoring** | Read variables, sampling, EtherCAT state, CPU load | Read-only; writing variables, downloads and start/stop are off by default |
+| **Runtime monitoring** | Read variables, sampling, triggered recording, Scope recording and export, EtherCAT state | Read-only; writing variables, downloads and start/stop are off by default |
 | **Long jobs** | Queueing, recovery after a lost connection, cancelling | Results are retrieved with the same key, so nothing runs twice |
 
-All tools and parameters are in the [tool list](docs/工具清单.md) (Chinese).
+All tools and parameters are in the [tool list](docs/工具清单.md) (Chinese). There is also a [demo website](https://twincat-mcp.netlify.app).
 
 ## Automatic error fixing
 
@@ -119,7 +122,8 @@ Then copy `client/skills/twincat-mcp` into your client's skills folder. The Skil
 
 | Check | Result |
 |---|---|
-| 904 self-checks (XAE and ADS are **simulated**) | All passed |
+| 1782 self-checks (XAE and ADS are **simulated**) | All passed |
+| 300 engineering tasks (project copies, offline simulation and made-up data) | All ran through; 283 of them still need a check in a real environment. See the [results](docs/题库300题结果.xlsx) (Chinese) |
 | Real XAE | Some features were used and corrected from the feedback; the corrected version has not been fully retested. Run `onsite_check.bat` first |
 
 This tool does not replace review by an engineer. Do not use it directly on production equipment.
@@ -133,7 +137,7 @@ This tool does not replace review by an engineer. Do not use it directly on prod
 | `client/` | Skill, agent instructions, sample configuration |
 | `projects/` | Virtual sample projects used by the self-check |
 | `tests/` | Self-checks |
-| `docs/` | Tool list, architecture, installation, extension guide |
+| `docs/` | Tool list, function tree, feature list, task results, architecture, installation, extension guide |
 
 ## Contributors
 

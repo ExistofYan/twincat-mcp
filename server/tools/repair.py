@@ -1,7 +1,7 @@
 """Compile, repair and re-test in one call, plus the offline scan-by-scan test (MOCK)."""
 import difflib, hashlib, json, time, uuid
 import common as c
-from lib import autofix, diag, fs, history, lint, plcproj, stsim, xae_bridge
+from lib import ads, autofix, diag, fs, history, lint, plcproj, stexec, stsim, xae_bridge
 from tools import automation, workspace
 from tools.projects import find_plcproj
 
@@ -278,13 +278,39 @@ def load_test(rel):
     return spec, hashlib.sha256(data).hexdigest()
 
 
+class Trace:
+    """Values of chosen variables in every simulated cycle."""
+    MAX = 400000
+
+    def __init__(self, names):
+        self.names, self.rows = names, []
+
+    def take(self, sim, inst, case):
+        if len(self.rows) * len(self.names) >= self.MAX:
+            raise c.ToolError('LIMIT', '记录的数据太多', '减少 record 的变量或测试的周期数')
+        row = [sim.now / 1000, case]
+        for n in self.names:
+            v = _get(sim, inst, n)
+            row.append(int(v) if isinstance(v, bool) else v)
+        self.rows.append(row)
+
+
 def _path(sim, inst, name):
+    """(container, last part). Without a block, a name starts with a program or GVL; a bare name belongs to the tested program."""
     parts = name.replace(']', '').replace('[', '.').split('.')
-    if inst is None:
-        inst, parts = sim.globals[parts[0].upper()], parts[1:]
-    box = inst
-    for p in parts[:-1]:
-        box = box['v'][int(p) - box['lo']] if isinstance(box, dict) else box.v[p.upper()]
+    try:
+        if inst is None:
+            home = sim.globals.get(str(getattr(sim, 'home', '')).upper())
+            if home is not None and (parts[0].upper() not in sim.globals or len(parts) == 1):
+                inst = home
+            else:
+                inst, parts = sim.globals[parts[0].upper()], parts[1:]
+        box = inst
+        for p in parts[:-1]:
+            box = box['v'][int(p) - box['lo']] if isinstance(box, dict) else box.v[p.upper()]
+        box['v'][int(parts[-1]) - box['lo']] if isinstance(box, dict) else box.v[parts[-1].upper()]
+    except (KeyError, IndexError, ValueError, AttributeError, TypeError):
+        raise ValueError(f'没有这个变量：{name}') from None
     return box, parts[-1]
 
 
@@ -293,8 +319,30 @@ def _get(sim, inst, name):
     return box['v'][int(k) - box['lo']] if isinstance(box, dict) else box.v[k.upper()]
 
 
+def _moment(t, val):
+    """'T#1s500ms' or 'DT#2026-12-31-23:59:59' as the simulator stores it (milliseconds); other text comes back unchanged."""
+    if t and t[0] == 'b' and '#' in val:
+        if t[1] in ('TIME', 'LTIME'):
+            return ads.parse_time(val)
+        if t[1] in stexec.DATES:
+            return stsim.parse_date(val)[0]
+    return val
+
+
 def _set(sim, inst, name, val):
     box, k = _path(sim, inst, name)
+    if val in ('NaN', 'Infinity', '-Infinity') and (box['t'] if isinstance(box, dict) else box.t[k.upper()])[1:2] in (('LREAL',), ('REAL',)):
+        val = float(val)                      # JSON has no such numbers
+    t = box['t'] if isinstance(box, dict) else box.t[k.upper()]
+    if t and t[0] == 'enum' and isinstance(val, str):
+        members = sim.p.enum(t[1])
+        if val.split('.')[-1].upper() not in members:
+            raise ValueError(f'{name} 没有枚举值 {val}')
+        val = members[val.split('.')[-1].upper()]
+    if t and t[0] == 'b' and isinstance(val, str) and t[1] != 'STRING':
+        val = _moment(t, val)
+        if isinstance(val, str):
+            raise ValueError(f'{name} 是 {t[1]}，不能设为文字 {val!r}')
     if isinstance(box, dict):
         box['v'][int(k) - box['lo']] = stsim.wrap(val, box['t'])
     else:
@@ -323,15 +371,16 @@ def coverage(model, sim, only=None):
     return {'percent': round(100 * ran / all_) if all_ else None, 'objects': rows[:60], 'missed': missed[:60]}
 
 
-def run_tests(project, test, cover=False):
-    spec, digest = load_test(test)
+def run_tests(project, test, cover=False, spec=None, trace=None):
+    spec, digest = (spec, hashlib.sha256(json.dumps(spec, ensure_ascii=False, sort_keys=True).encode()).hexdigest()) if spec else load_test(test)
     model, _, texts = autofix.load(project)
     out = {'result': 'PASS', 'evidence': 'MOCK', 'note': '用离线模拟器逐周期执行工程里的真实 ST 源码；不是 TwinCAT 运行时', 'test_sha256': digest, 'cases': []}
     bad = model.compile()
     if bad:
         return dict(out, result='NOT_RUN', note='源码有错误，未运行测试', errors=[f'{d["file"]}:{d["line"]} {d["message"]}' for d in bad[:10]])
     cycle = spec.get('cycle_ms', 10)
-    sim = inst = None
+    tasks = spec.get('tasks')
+    sim, inst, count = None, None, 0
     for case in spec['cases']:
         row = {'id': str(case.get('id', len(out['cases']) + 1)), 'title': case.get('title', ''), 'result': 'PASS', 'failures': []}
         out['cases'].append(row)
@@ -340,6 +389,7 @@ def run_tests(project, test, cover=False):
                 insts = {}
                 if sim is None:
                     sim = stsim.Sim(model, coverage=cover)
+                    sim.home = '' if spec.get('fb') or tasks else spec.get('program', 'MAIN')
                 else:
                     sim.reset()                       # translate the source once for all cases
             for i, s in enumerate(case['steps'], 1):
@@ -350,16 +400,30 @@ def run_tests(project, test, cover=False):
                 for k, v in (s.get('set') or {}).items():
                     _set(sim, inst, k, v)
                 for _ in range(s.get('cycles', 1)):
+                    for k, v in (s.get('stuck') or {}).items():
+                        _set(sim, inst, k, v)
                     if inst is not None:
                         sim.run_fb(inst, cycle)
                         sim.now += cycle
+                    elif tasks:                       # one after the other: a real controller can interrupt the slow task at any line
+                        sim.task(cycle)
+                        for t in tasks:
+                            if count % t.get('every', 1) == t.get('phase', 0):
+                                sim.steps = 0
+                                sim.guard(sim.call_inst, sim.globals[t['program'].upper()])
+                        sim.now += cycle
                     else:
                         sim.scan([spec.get('program', 'MAIN')], cycle)
+                    count += 1
+                    if trace:
+                        trace.take(sim, inst, row['id'])
                 for k, want in (s.get('expect') or {}).items():
                     got = _get(sim, inst, k)
                     box, last = _path(sim, inst, k)
                     if isinstance(want, str) and not isinstance(got, str):
-                        got = _enum(model, box.t.get(last.upper()) if not isinstance(box, dict) else box['t'], got)
+                        kind = box.t.get(last.upper()) if not isinstance(box, dict) else box['t']
+                        got = _enum(model, kind, got)
+                        want = want.split('.')[-1] if isinstance(got, str) else _moment(kind, want)
                     ok = abs(got - want) <= s.get('tolerance', 1e-9) if isinstance(want, float) and not isinstance(got, (bool, str)) else got == want
                     if not ok:
                         row['failures'].append(f'第 {i} 步 {k}：期望 {want}，实际 {got}')
@@ -377,7 +441,73 @@ def run_tests(project, test, cover=False):
     return out
 
 
-@c.tool('st_test', '按测试文件逐周期运行功能块或程序的真实 ST 源码并比对期望值（离线模拟器，证据标为 MOCK，不需要 PLC、不接触设备）。能发现编译通过但边界、边沿、计数、跨周期状态错误。测试文件只读。',
-        ('project', 'test'), params={'project': c.S('projects 或 workspace 中的 .sln/.plcproj'), 'test': c.S('测试 .json 文件的相对路径'), 'coverage': c.B('同时统计哪些语句被执行过、哪些行没有测到')}, group='project')
-def st_test(project, test, coverage=False):
-    return run_tests(project, test, coverage)
+_VALUES = {'type': 'object', 'additionalProperties': True}
+_CASE = {'type': 'object', 'required': ['steps'], 'additionalProperties': True, 'properties': {
+    'id': c.S('编号', 40), 'title': c.S('说明', 200), 'continue': c.B('接着上一个用例的状态运行，默认从初始状态开始'),
+    'steps': c.A({'type': 'object', 'additionalProperties': True, 'properties': {
+        'set': dict(_VALUES, description='运行前写入的变量，如 {"bStart": true, "stCmd.fPos": 10.0}；程序测试时不写前缀的名字属于被测程序，其他对象写 GVL_X.变量；枚举可写成员名；LREAL 可写 "NaN"、"Infinity"'), 'cycles': c.I('运行几个周期，默认 1', 1, 1000000),
+        'stuck': dict(_VALUES, description='这一步里每个周期开始前都重新写入的变量，模拟卡住的信号或反馈（程序自己改了也会被改回来）'),
+        'expect': dict(_VALUES, description='运行后应有的值，枚举可写成员名'), 'tolerance': {'type': 'number', 'description': '小数的允许误差'}, 'instance': c.S('同一功能块的多个实例，用不同名字', 40)}}, '步骤', 500)}}
+
+
+@c.tool('st_test', '逐周期运行功能块或程序的真实 ST 源码并比对期望值（离线模拟器，证据标为 MOCK，不需要 PLC、不接触设备）。能发现编译通过但边界、边沿、计数、跨周期状态错误。测试可以直接写在 cases 里（配 fb 或 program 或 tasks），save_as 把它存成测试文件；也可以用 test 指定已有文件，已有文件只读、不会被改。'
+        'record 把选定变量每个周期的值存成 CSV，可交给 signal_analyze 画曲线和分析。',
+        ('project',), params={'project': c.S('projects 或 workspace 中的 .sln/.plcproj'), 'test': c.S('测试 .json 文件的相对路径'), 'coverage': c.B('同时统计哪些语句被执行过、哪些行没有测到'),
+                              'cases': c.A(_CASE, '直接给出的测试用例', 200), 'fb': c.S('cases 测试的功能块', 130), 'program': c.S('cases 测试的程序，默认 MAIN', 130),
+                              'tasks': c.A(c.O({'program': c.S('程序名', 130), 'every': c.I('每几个周期运行一次，默认 1', 1, 100000), 'phase': c.I('错开几个周期', 0, 100000)}, ('program',)), '多个程序以不同周期运行；按顺序执行，不模拟任务中途被抢占', 20),
+                              'cycle_ms': {'type': 'number', 'minimum': 0.05, 'maximum': 60000, 'description': '周期（毫秒），默认 10'}, 'save_as': c.S('把 cases 存成 workspace/…/tests/….json，不覆盖已有文件'),
+                              'record': c.A(c.S('变量，写法同 set', 200), '每个周期记录的变量', 32), 'record_as': c.S('记录存成 workspace/….csv，默认放在工作副本的 tests 文件夹')}, group='project', readonly=False)
+def st_test(project, test=None, coverage=False, cases=None, fb=None, program=None, tasks=None, cycle_ms=None, save_as=None, record=None, record_as=None):
+    if (test is None) == (cases is None):
+        raise c.ToolError('INVALID_ARGS', '给 test（已有文件）或 cases（直接写用例），二选一')
+    if test and (fb or program or tasks or save_as or cycle_ms):
+        raise c.ToolError('INVALID_ARGS', 'fb、program、tasks、cycle_ms、save_as 只和 cases 一起用', '已有测试文件里自己写明了这些')
+    if sum(bool(x) for x in (fb, program, tasks)) > 1:
+        raise c.ToolError('INVALID_ARGS', 'fb、program、tasks 只能给一个')
+    spec = None
+    if cases:
+        spec = {**({'fb': fb} if fb else {'tasks': tasks} if tasks else {'program': program or 'MAIN'}), 'cycle_ms': cycle_ms or 10, 'cases': cases}
+        model = autofix.load(project)[0]
+        for n, kind in [(fb, 'FUNCTION_BLOCK')] if fb else [(t['program'], 'PROGRAM') for t in tasks or [{'program': program or 'MAIN'}]]:
+            if (u := model.top(n)) is None or u.header.get('kind') != kind:
+                u = model.units.get((n.upper(), ''))
+                if u is not None and u.syntax:
+                    part, e = u.syntax[0]
+                    raise c.ToolError('CHECK_FAILED', f'{n} 有语法错误，不能运行：{"声明" if part == "decl" else "实现"}第 {e.line} 行 {e.message}', '先用 plc_check 或 xae_build 改正')
+                raise c.ToolError('OBJECT_NOT_FOUND', ('工程中没有功能块 ' if fb else '工程中没有程序 ') + n)
+    trace = Trace(record) if record else None
+    dst = {}
+    for key, rel, ext in (('saved', save_as, '.json'), ('recorded', (record_as or _beside(project)) if record else None, '.csv')):
+        if rel:
+            area, p, nrel = fs.resolve(rel, must_exist=False, kinds={ext})
+            if area != 'workspace':
+                raise c.ToolError('READ_ONLY', '只写入 workspace/：' + nrel, '先 project_checkout')
+            if p.exists():
+                raise c.ToolError('OBJECT_EXISTS', '文件已存在，不会覆盖：' + nrel, '换一个名字')
+            dst[key] = (p, nrel)
+    out = run_tests(project, test, coverage, spec, trace)
+    if 'saved' in dst:
+        p, nrel = dst['saved']
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(spec, ensure_ascii=False, indent=1), encoding='utf-8')
+        out['saved'] = nrel
+    if trace and trace.rows:
+        import csv
+        p, nrel = dst['recorded']
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with open(p, 'w', encoding='utf-8-sig', newline='') as f:
+            w = csv.writer(f)
+            w.writerow(['Time [s]', 'case', *trace.names])
+            w.writerows(trace.rows)
+        out['recorded'] = {'file': nrel, 'rows': len(trace.rows), 'columns': trace.names, 'source': '离线仿真（MOCK），不是实测', 'next': 'signal_analyze(file, simulated=true, report=true)'}
+    return out
+
+
+def _beside(project):
+    area, chunks = fs.split(project)[:2]
+    if area != 'workspace':
+        raise c.ToolError('INVALID_ARGS', '工程不在 workspace 时，请用 record_as 指定保存位置')
+    i = 1
+    while fs.resolve(rel := f'workspace/{chunks[0]}/tests/record_{i}.csv', must_exist=False, kinds={'.csv'})[1].exists():
+        i += 1
+    return rel

@@ -121,5 +121,18 @@ def slowest(limit=10):
     return {'phases': ranked[:limit], 'waiting_for_person_s': round(human, 2)}
 
 
+def per_tool(limit=15):
+    """Calls of each tool: how many, the first one, the middle one, the slow end, and how many failed."""
+    data = {}
+    for row in list(_calls):
+        data.setdefault(row['tool'], []).append(row)
+    out = []
+    for n, rows in data.items():
+        v = [round(r['seconds'] - r['human_seconds'], 3) for r in rows]
+        s = sorted(v)
+        out.append({'tool': n, 'calls': len(v), 'first_s': v[0], 'median_s': round(statistics.median(v), 3), 'p95_s': s[max(0, -(-95 * len(s) // 100) - 1)], 'failed': sum(1 for r in rows if r['code'] != 'OK'), 'total_s': round(sum(v), 2)})
+    return sorted(out, key=lambda r: -r['total_s'])[:limit]
+
+
 def reset():
     _calls.clear(); _events.clear(); _active.clear()

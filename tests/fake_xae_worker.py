@@ -421,6 +421,7 @@ def op(name, a):
                 r['aff'] = m.group(1)
         m = _re.search(r'<IoItem><PathName>([^<]*)</PathName>', a['xml'])
         if m and m.group(1).rsplit('^', 1)[-1].startswith('Drive'):                       # the axis is linked to the PDO of a drive, never to a terminal
+            state['links'] = [l for l in state['links'] if not l[0].startswith((a['path'] + '^Drive^', a['path'] + '^Enc^'))]
             state['links'] += [(f'{a["path"]}^Drive^Inputs^In', m.group(1) + '^AT^Status Word'), (f'{a["path"]}^Drive^Outputs^Out', m.group(1) + '^MDT^Control Word'), (f'{a["path"]}^Enc^Inputs^In', m.group(1) + '^AT^Position')]
         if a['path'] == 'TIRR' and ('BroadcastSearch' in a['xml'] or '<Search>' in a['xml']):
             state['searched'], state['polls'] = True, 0
@@ -526,6 +527,15 @@ def op(name, a):
             if a.get(k) is not None:
                 state['pv'][i] = a[k]
         return {'config': state['pv'][0], 'current': state['pv'][1]}
+    if name == 'remote_manager':
+        return {'version': '3.1.4024.53', 'versions': ['3.1.4024.53', '3.1.4024.79']}
+    if name == 'scope_list':
+        return {'scopes': state.get('scopes', [])}
+    if name == 'scope_record':
+        state['log'].append((name, a['item'], a['seconds']))
+        if not state.get('scope_silent'):
+            Path(a['file']).write_bytes(b'SVDX fake')
+        return {'scope': a['item'], 'seconds': a['seconds'], 'file': a['file']}
     if name == 'claim':
         if a['index'] > 1:
             fail('OBJECT_NOT_FOUND', '可绑定的硬件只有 1 个')

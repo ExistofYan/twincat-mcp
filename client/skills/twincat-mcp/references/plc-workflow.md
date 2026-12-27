@@ -82,7 +82,7 @@ edits 的写法（plc_edit(file, edits) 相同，但不编译；dry_run=true 只
 - 返回 CUSTOM_BUILD_EVENT：工程带自定义编译命令，会在本机执行程序。把 events 给用户看，由用户决定，不要自动编译。
 
 ## 三、st_test 测试文件
-.json 放在工程文件夹里（例如 Line1/tests/axis_cases.json），st_test 只读它；要自动记录现有行为用 st_test_generate（见 plc-tools.md）。
+两种给法：直接 st_test(project, fb="FB_Conveyor", cases=[…])，加 save_as 存成文件；或用工程文件夹里已有的 .json（test="Line1/tests/axis_cases.json"），st_test 不改它。要自动记录现有行为用 st_test_generate（见 plc-tools.md）。
 ```json
 {"fb": "FB_Conveyor", "cycle_ms": 10,
  "cases": [
@@ -96,7 +96,10 @@ edits 的写法（plc_edit(file, edits) 相同，但不编译；dry_run=true 只
 - fb 是要测的功能块；测程序时不写 fb，写 "program": "MAIN"，变量用全名如 GVL_IO.bStart。
 - set 写输入，cycles 是运行几个周期，expect 在周期之后比对。变量可以写到成员和数组元素：Sample.Speed、arr[3]。
 - 每个用例默认从上电状态开始；"continue": true 接着上一个用例。
-- 小数默认必须几乎相等，需要误差时在该步加 "tolerance": 0.01。枚举可以写成员名。TIME 写毫秒整数。
+- 小数默认必须几乎相等，需要误差时在该步加 "tolerance": 0.01。枚举可以写成员名。TIME 写毫秒整数或 "T#1s500ms"，日期写 "DT#2026-12-31-23:59:59"。
+- 模拟反馈卡住：步骤里加 "stuck": {"变量": 值}，这几个周期内变量一直保持该值。
+- 要看过程：record=["变量", …] 每周期记录一行，存成 CSV，可用 signal_analyze 分析。
+- 共用体、按字节指针、不同类型之间的 MEMCPY、条件编译（{IF defined (…)}）都能仿真。
 - 同时测多个实例，在步骤里加 "instance": "A"。
 - 支持标准定时器、计数器、边沿和触发器，字符串函数，以及继承、接口、指针、__NEW 等语法，范围见 plc-tools.md 第十节。用到运动库、ADS 等无法模拟的内容时，该用例是 NOT_RUN，不算通过。
 - 值得写的用例：上电第一周期、上升沿只算一次、边界值（刚好等于、差一点）、复位、超时、计数上限。

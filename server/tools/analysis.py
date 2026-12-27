@@ -80,7 +80,8 @@ def xref(project, name, limit=300):
             if clean.isascii() and last not in st.folded(clean):
                 continue
             raw = text.splitlines()
-            for m in pat.finditer(clean):
+            own = part == 'declaration' and not label and len(pieces) > 1 and o['name'].lower() == pieces[-2].lower()       # GVL_X.a is declared as a
+            for m in (re.finditer(rf'(?im)(?<![\w.]){re.escape(pieces[-1])}(?=\s*(?:,|:(?!=)|AT\b))', clean) if own else pat.finditer(clean)):
                 line = st.line_of(clean, m.start())
                 if part == 'declaration':
                     kind = 'declare'
@@ -101,8 +102,46 @@ def xref(project, name, limit=300):
                     hits.append({'file': rel, 'object': o['name'], 'member': label or None, 'part': part,
                                  'line': line, 'kind': kind, 'code': code})
     total = sum(counts.values())
-    return {'name': name, 'total': total, 'counts': counts, 'hits': hits, 'truncated': total > len(hits),
-            'note': '基于文本规则：write/param 需结合代码确认；库中的引用不在范围内'}
+    via = _aliases(objs, pieces)
+    return {'name': name, 'total': total, 'counts': counts, 'hits': hits, 'truncated': total > len(hits), **({'indirect': via[:100]} if via else {}),
+            'note': '基于文本规则：write/param 需结合代码确认；库中的引用不在范围内' + ('。indirect 是经引用、指针或整个结构赋值到达的位置，是否真的写到这个成员要结合代码确认' if via else '')}
+
+
+def _aliases(objs, pieces):
+    """Places that can reach a variable without naming it: a reference or pointer to it or to the structure around it, and copies of the whole structure."""
+    out, whole, tail = [], [r'\s*\.\s*'.join(map(re.escape, pieces[:n])) for n in range(len(pieces), 0, -1)], pieces[-1]
+    take = re.compile(r'(?i)(?<![\w.])([A-Za-z_][\w.]*)\s*(REF=\s*|:=\s*ADR\s*\(\s*)(?:' + '|'.join(whole) + r')(?:\s*\[[^\]]*\])?\s*(?=[;,)])')
+    copy = re.compile(r'(?i)(?:^|(?<=;)|(?<=\bTHEN)|(?<=\bELSE))\s*(?:' + '|'.join(whole[1:]) + r')(?:\s*\[[^\]]*\])?\s*:=(?!=)', re.M) if len(pieces) > 1 else None
+    found = []
+    for rel, o in objs:
+        for label, part, text in _parts(rel, o):
+            if part == 'declaration':
+                continue
+            clean = st.clean(text)
+            raw = text.splitlines()
+            at = lambda i: {'file': rel, 'object': o['name'], 'member': label or None, 'line': st.line_of(clean, i), 'code': raw[st.line_of(clean, i) - 1].strip()[:160]}
+            for m in take.finditer(clean):
+                kind = 'reference' if m[2].upper().startswith('REF') else 'pointer'
+                out.append(dict(at(m.start(1)), how='取引用' if kind == 'reference' else '取地址', alias=m[1]))
+                found.append((o['name'], m[1], kind))
+            for m in copy.finditer(clean) if copy else ():
+                out.append(dict(at(m.end() - 1), how='给整个结构赋值，成员同时被写'))
+    for owner, alias, kind in dict.fromkeys(found):
+        last = alias.split('.')[-1]
+        pat = re.compile(r'(?i)(?<![\w])' + re.escape(last) + (r'\s*\^' if kind == 'pointer' else '') + r'(?:\s*\[[^\]]*\])?((?:\s*\.\s*\w+)*)\s*:=(?!=)')
+        for rel, o in objs:
+            for label, part, text in _parts(rel, o):
+                if part == 'declaration' or o['name'] != owner and '.' not in alias and not re.search(r'(?i)\b' + re.escape(last) + r'\b', o.get('declaration') or ''):
+                    continue
+                clean = st.clean(text)
+                raw = text.splitlines()
+                for m in pat.finditer(clean):
+                    path = m[1].replace(' ', '')
+                    if path and not (path.lower().endswith('.' + tail.lower()) or len(pieces) == 1):
+                        continue
+                    n = st.line_of(clean, m.start())
+                    out.append({'file': rel, 'object': o['name'], 'member': label or None, 'line': n, 'code': raw[n - 1].strip()[:160], 'how': '经别名写入', 'alias': alias, 'undecided': True})
+    return out
 
 
 # ------------------------------------------------------------------ call graph

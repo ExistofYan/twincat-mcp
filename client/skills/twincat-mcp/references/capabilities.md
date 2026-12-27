@@ -4,6 +4,19 @@
 
 **L4 的功能在离线工程助手模式（默认）下全部不可用**，返回 OFFLINE_MODE。标“离线拒绝”的 L2 功能也一样。
 
+## 4.0 新增：按 300 道现场题目补齐（离线和模拟环境测试过，没有在真实 XAE 或设备上验证）
+| 能力 | 工具 | 级别 |
+|---|---|---|
+| 曲线和试验数据分析、两轮测试对比 | signal_analyze | L1 |
+| 驱动器描述文件、拓扑对比、总线记录回放 | esi_read / eds_read / io_compare / bus_replay | L1 |
+| 错误码和状态字、运动计算 | code_lookup / motion_calc | L0 |
+| 交付检查、I/O 点表 | project_audit / io_points | L1 |
+| Scope 录制和导出、条件触发记录 | scope_record / ads_watch（L3），scope_export（L1） | L1、L3 |
+| 在线变更影响、线上变量和源码对比 | plc_compare(online_change=true)、ads_symbols(project=…) | L1、L3 |
+| 服务分层探测、任务能否重试 | service_check、job 的 outcome | L0、L1 |
+| 测试用例直接写在调用里；凸轮、探针、叠加运动、共用体、条件编译可以仿真 | st_test | L1 |
+细节见 diagnosis.md。
+
 ## 3.9 修复和新增（按真实运行的反馈修改，还没有复测）
 | 能力 | 工具 | 级别 |
 |---|---|---|
@@ -162,7 +175,7 @@
 | 重命名（连带引用）、移动、复制对象 | plc_rename_object / plc_copy_object | L1 |
 | 声明区 / 实现区读写 | plc_read / plc_update_code | L1 |
 | 结构、调用关系、交叉引用、搜索 | plc_overview / plc_project_tree / plc_callgraph / plc_xref / plc_search | L1 |
-| 标准代码模板 | plc_snippet（40 个模板） | L0 |
+| 标准代码模板 | plc_snippet（47 个模板） | L0 |
 
 ## 库
 | 官方功能 | 工具 | 级别 |
@@ -230,8 +243,8 @@
 | 通用工程树（TcCOM 模块、网络变量等） | xae_tree / xae_item_xml / xae_add_item / xae_set_values / xae_set_item_xml / xae_delete_item / xae_rename_item | L2 |
 
 ## 官方接口不支持或本服务不做的（如实告诉用户）
-- 在线修改（Online Change）：自动化接口没有公开命令；需要时由工程师在 XAE 中做。
-- TwinCAT Scope：能生成和读取 .tcscopex，不能自动开始记录或导出数据。
+- 在线修改（Online Change）：自动化接口没有公开命令，由工程师在 XAE 中做；改之前可用 plc_compare(online_change=true) 看影响。
+- TwinCAT Scope：能生成、读取、录制和导出；自带触发器没有公开的设置方法，用 signal_capture 模板或录后截取代替。录制只在模拟环境测过。
 - 安全工程（TwinSAFE）：只读清单，不提供修改，也不判断安全逻辑。
 - C++ 驱动发布和签名（会用到证书）、TwinCAT HMI（TE2000）、Vision、CNC、机器人：没有工具。PLC 可视化（VISUs）和 TwinCAT HMI 是两种产品，用户说“HMI”时先问清是哪一种。
 - 生成 7 天试用许可证：需要人输入验证码。
@@ -240,6 +253,6 @@
 - IO FreeRun（Set-IoFreeRun）：会直接驱动输出，不提供。
 - CANopen 的 PDO 映射和 SDO 启动列表、EtherCAT 从站的 DC 设置：没有专用工具。等有了真实 XAE 导出的样例再加；现在请用户在 XAE 中设，或用 xae_item_xml 看清结构后 xae_set_values。
 - 任意 XAE 菜单命令、卸载库、改库仓库设置：不提供，后果无法事先判断。
-- 示波器 CSV、TwinCAT Scope 导出、CAN Trace（ASC、BLF）的解析：还没有样本，未接入。
+- CAN Trace 的二进制 BLF：未接入，请先另存为 ASC 或 CSV。
 - FBD、LD、SFC、CFC 都能读成文字，但不能修改；修改请在 XAE 中做，或经用户同意改写成 ST。
 - 判定产品合格、给出保护阈值或增益：不做，由负责人决定。

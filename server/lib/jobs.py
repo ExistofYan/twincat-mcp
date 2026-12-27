@@ -102,6 +102,32 @@ def _run():
             _cv.notify_all()
 
 
+CLASS = (                                 # what a failure means for the next step
+    ('需要人处理', False, '停止，告诉用户要做什么；不要换别的办法绕开', ('NOT_CONFIRMED', 'OFFLINE_MODE', 'LEVEL_TOO_LOW', 'NOT_ALLOWED', 'WRITE_NOT_ALLOWED', 'TARGET_NOT_ALLOWED', 'SAFETY_READ_ONLY', 'READ_ONLY', 'PATH_NOT_ALLOWED', 'CUSTOM_BUILD_EVENT',
+                                                                 'XAE_CLOSED', 'XAE_UNSAVED', 'XAE_AMBIGUOUS', 'XAE_OTHER_PROJECT', 'XAE_UNREACHABLE', 'XAE_NOT_FOUND', 'NOT_INSTALLED', 'CONFIRM_TIMEOUT', 'TOOL_LOCKED')),
+    ('暂时忙', True, '等几秒后用同一个 request_key 加 retry=true 再做一次；连续两次仍忙就停止', ('XAE_BUSY', 'CONFIRM_BUSY', 'FILE_LOCKED', 'XAE_NOT_STARTED', 'XAE_NOT_RUNNING')),
+    ('程序要修正', False, '按错误明细修改后，用新的 request_key 提交', ('BUILD_FAILED', 'BUILD_REQUIRED', 'TEST_FAILED', 'CHECK_FAILED', 'PROJECT_LOAD_FAILED', 'PROJECT_FILE_BROKEN')),
+    ('结果未知', False, '先读回实际状态，再决定要不要重做', ('TIMEOUT', 'XAE_DIED', 'BUILD_UNPROVEN', 'UNCERTAIN', 'NOT_APPLIED', 'INTERNAL')),
+)
+
+
+def outcome(job):
+    """How the next step should treat a finished job: {category, retryable, next}."""
+    if job['state'] in ('queued', 'running'):
+        return None
+    if job['state'] == 'done':
+        return {'category': '完成', 'retryable': False, 'next': '取结果；不要重做'}
+    if job['state'] == 'unknown':
+        return {'category': '结果未知', 'retryable': False, 'next': CLASS[3][2]}
+    if job['state'] == 'cancelled':
+        return {'category': '已取消', 'retryable': True, 'next': '需要时用同一个 request_key 加 retry=true'}
+    code = job['result'].get('code') if isinstance(job.get('result'), dict) else None
+    for name, again, todo, codes in CLASS:
+        if code in codes:
+            return {'category': name, 'code': code, 'retryable': again, 'next': todo}
+    return {'category': '请求要修正', 'code': code, 'retryable': False, 'next': '按 error 和 hint 改参数后，用新的 request_key 提交'}
+
+
 def view(handle, result=False, wait_s=0):
     end = time.monotonic() + wait_s
     with _cv:
@@ -119,6 +145,8 @@ def view(handle, result=False, wait_s=0):
         out['cancellable'] = job['state'] in ('queued', 'running')
         if job.get('stop_requested') and job['state'] == 'running':
             out['stopping'] = True
+        if end_state := outcome(job):
+            out['outcome'] = end_state
         if result:
             out['result'] = job['result']
         return out

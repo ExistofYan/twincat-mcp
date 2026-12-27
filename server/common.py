@@ -13,7 +13,7 @@ from pathlib import Path
 import gc, json, os, sys, threading, time, copy, re
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '3.9.2'
+VERSION = '4.0'
 gc.set_threshold(50000, 20, 20)     # parsed projects are large and hold no cycles: collect less often
 LAN = False
 SHARE = False          # kept for compatibility: True when level >= 1

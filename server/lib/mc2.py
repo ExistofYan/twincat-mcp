@@ -40,10 +40,19 @@ def units():
     return load('mc2.st', 'Tc2_MC2')
 
 
-@functools.lru_cache(maxsize=2)
-def known(motion):
-    """What every project sees: the task information of TwinCAT and, with the library, the motion blocks."""
-    return {**load('system.st', 'TwinCAT'), **(units() if motion else {})}
+CAM = 'TC2_MC2_CAMMING'
+
+
+@functools.lru_cache(maxsize=1)
+def cams():
+    """The cam blocks of Tc2_MC2_Camming (TF5050): tables, coupling, change of table."""
+    return load('cam.st', 'Tc2_MC2_Camming')
+
+
+@functools.lru_cache(maxsize=4)
+def known(motion, cam=False):
+    """What every project sees: the task information of TwinCAT and, with the libraries, the motion and cam blocks."""
+    return {**load('system.st', 'TwinCAT'), **(units() if motion else {}), **(cams() if cam else {})}
 
 
 def is_open(name):
@@ -53,7 +62,7 @@ def is_open(name):
 
 def blocks():
     """Function blocks and functions a program can call, in the order of the data file."""
-    return [u for (o, m), u in units().items() if not m and o.startswith('MC_') and u.header.get('kind') in ('FUNCTION_BLOCK', 'FUNCTION')]
+    return [u for (o, m), u in {**units(), **cams()}.items() if not m and o.startswith('MC_') and u.header.get('kind') in ('FUNCTION_BLOCK', 'FUNCTION')]
 
 
 def pins(u, scope):
@@ -61,4 +70,4 @@ def pins(u, scope):
 
 
 def simulated(u):
-    return 'ErrorID := 16#EEEE' not in u.impl_text or 'CASE HomingMode' in u.impl_text or 'IF ParameterNumber' in u.impl_text
+    return not re.search(r'Done := TRUE;\s*Error := TRUE; ErrorID := 16#EEEE;', u.impl_text)

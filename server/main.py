@@ -4,7 +4,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common as c
 import network
 from tools import (libtypes, xmltool, environment, xae, projects, analysis, generate, workspace, automation, monitor, control, fast, visu,
-                   engineering, mapping, edit, runtime, jobs, repair, review, system, parts, cpp, plc, files, motion)
+                   engineering, mapping, edit, runtime, jobs, repair, review, system, parts, cpp, plc, files, motion, devices, signals, motioncalc, audit, scopeio)
 from transport.http_mcp import Service
 from lib import offline, winobs
 

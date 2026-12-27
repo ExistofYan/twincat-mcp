@@ -1,0 +1,610 @@
+TwinCAT MCP 函数树
+生成日期：2026-12-27　　现有版本：4.0
+标记：【新增】是 4.0 增加的工具，【增强】是原有工具在 4.0 增加了功能
+
+一、现有工具：178 个
+（权限级别：L0 基础，L1 工程文件，L2 XAE，L3 监视，L4 运行控制）
+
+├─ 基础与查询（12）
+│  ├─ server_status  L0  检查服务版本、连接模式、开放级别、运行控制是否开启、工具数量
+│  ├─ twincat_environment  L0  本机环境检查  【增强：对比工程和本机版本】
+│  ├─ twincat_search  L0  按中文或英文关键词搜索当前可用的工具
+│  ├─ twincat_describe  L0  按 name 查询单个工具的参数 schema 与说明
+│  ├─ twincat_running  L0  检查本机 XAE Shell 进程，只报告进程数量，不返回窗口标题
+│  ├─ twincat_open_software  L0  仅打开 TwinCAT XAE Shell 窗口
+│  ├─ xae_crash_log  L0  读取 Windows 事件日志中最近与 TcXaeShell/TwinCAT 相关的崩溃和错误记录
+│  ├─ tc_license_info  L0  本机许可证文件
+│  ├─ job  L1  长任务收据：提交、等待、取结果  【增强：失败后说明能不能重试】
+│  ├─ why_slow  L1  解释为什么慢、窗口为什么消失  【增强：每个工具的中位数和 P95 耗时】
+│  ├─ code_lookup  L0  查 NC、驱动器、总线、ADS 的错误码和状态字  【新增】
+│  └─ service_check  L0  从 Python 到 XAE 逐层自检，指出哪一层先出问题  【新增】
+├─ 项目管理（20）
+│  ├─ project_list  L1  列出工程、工作副本和外部目录中的 TwinCAT 文件
+│  ├─ project_summary  L1  解析 sln、tsproj、plcproj 或 PLC 源文件，给出类型、引用和文件指纹
+│  ├─ project_diff  L1  对比两个文件的差异
+│  ├─ project_file  L1  查看和修改工程文件的原文，可撤销
+│  ├─ project_checkout  L1  复制工程为可修改的工作副本
+│  ├─ tc_new_project  L2  用 XAE 模板新建工程，或在方案中再加一个 PLC
+│  ├─ build_test_copy  L1  复制为测试副本并编译
+│  ├─ workspace_list  L1  列出 workspace/ 中的工作副本：来源、检出时间、解决方案文件
+│  ├─ workspace_history  L1  查看工作副本的修改历史：时间、工具、改动的文件
+│  ├─ workspace_undo  L1  撤销工作副本最近的 steps 步修改
+│  ├─ workspace_writeback  L1  把工作副本写回原工程
+│  ├─ workspace_export  L1  把一个工作副本打包成 zip，放到离线机工具包的 output 文件夹，便于拷走或交给他人在 XAE 中打开
+│  ├─ workspace_delete  L1  删除一个不再需要的工作副本：移到 workspace/_trash
+│  ├─ tc_save_archive  L2  保存为 .tszip 归档
+│  ├─ tc_variant  L2  工程变体：查看、定义、切换、删除、禁用节点
+│  ├─ review_twincat_project  L1  核查信号方向、单位和映射（只读）
+│  ├─ file_list  L1  列出文件夹里的全部文件
+│  ├─ file_manage  L1  新建文件夹，复制、移动、改名、删除文件
+│  ├─ project_open_archive  L1  打开 TwinCAT 归档文件，解压成工作副本
+│  └─ project_audit  L1  交付检查：版本、缺文件、绝对路径、留下的仿真开关  【新增】
+├─ PLC 编程（29）
+│  ├─ 看懂工程
+│  │  ├─ plc_overview  L1  工程总览：对象、任务、库、IO、检查摘要
+│  │  ├─ plc_project_tree  L1  对象、任务、库引用清单
+│  │  ├─ plc_read  L1  读取 PLC 源文件：声明、ST 实现，以及方法/动作/属性的代码
+│  │  ├─ plc_graphic_read  L1  把 LD、FBD、SFC、CFC 转成文字（只读）
+│  │  ├─ plc_search  L1  搜索代码和注释，可用正则
+│  │  ├─ plc_xref  L1  变量交叉引用：声明、读、写、调用
+│  │  ├─ plc_variables  L1  提取 VAR 区变量：名称、类型、作用域、AT 地址、初值、行号，最多 500 条
+│  │  └─ plc_callgraph  L1  调用关系，列出未被使用的对象
+│  ├─ 写代码
+│  │  ├─ plc_change  L1  一次完成多处修改并编译
+│  │  ├─ plc_edit  L1  只改几行：替换、按行、插入、变量区、追加
+│  │  ├─ plc_write_object  L1  新建或覆盖 POU、GVL、DUT、接口、库参数列表
+│  │  ├─ plc_update_code  L1  修改工作区中已有 PLC 对象的声明和/或 ST 实现
+│  │  ├─ plc_add_member  L1  给功能块、程序、接口添加方法、动作、属性、转换
+│  │  ├─ plc_copy_object  L1  复制对象，可以从另一个工程复制
+│  │  ├─ plc_rename_object  L1  重命名对象并更新全部引用，或移动到别的文件夹
+│  │  ├─ plc_remove_object  L1  移除对象（放入回收文件夹）
+│  │  ├─ plc_generate_template  L0  生成对象草稿，只返回文本
+│  │  ├─ plc_snippet  L0  22 个标准代码模板  【增强：新增 7 个模板】
+│  │  ├─ plc_project_settings  L1  公司、版本、命名空间、编译定义等属性
+│  │  └─ tc_event_class  L1  新建或补充 EventLogger 事件类
+│  ├─ 库
+│  │  ├─ plc_library  L1  添加、移除、查看库引用
+│  │  ├─ plc_library_search  L1  查功能块在哪个库
+│  │  ├─ plc_libraries_installed  L2  本机已安装的库和库仓库
+│  │  ├─ plc_library_types  L2  核对本机库里某个类型真正有哪些成员
+│  │  ├─ plc_library_install  L2  安装库文件到本机，需桌面确认
+│  │  ├─ plc_library_lock  L2  查看、固定、冻结占位符版本
+│  │  └─ plc_save_library  L2  另存为 .library
+│  └─ PLCopen 交换
+│     ├─ plc_export_plcopen  L2  导出 PLCopen XML
+│     └─ plc_import_plcopen  L2  导入 PLCopen XML
+├─ PLC 审查、重构与速查（11）
+│  ├─ plc_reference  L0  查 PLC 和 TwinCAT 的功能、语法、属性、规则，1011 项
+│  ├─ plc_lint  L1  代码规范和隐患，60 条规则
+│  ├─ plc_metrics  L1  每个对象的规模和复杂度
+│  ├─ plc_compare  L1  按含义对比两个工程或版本  【增强：在线变更的影响】
+│  ├─ plc_rename_symbol  L1  按类型改变量、成员、枚举值、方法的名字  【增强：连画面和 Scope 一起改】
+│  ├─ plc_symbols  L1  全部变量路径清单（CSV）
+│  ├─ plc_layout  L1  结构体的偏移、对齐和填充字节
+│  ├─ plc_doc  L1  由源码生成工程说明文档
+│  ├─ plc_task_file  L1  PLC 任务的周期、优先级、调用顺序
+│  ├─ plc_attribute  L1  查看、添加、去掉 pragma 属性
+│  └─ plc_text  L1  工程与纯文本 .st 互转
+├─ PLC 可视化（11）
+│  ├─ visu_types  L1  控件和属性目录
+│  ├─ visu_read  L1  列出画面或读取控件
+│  ├─ visu_write  L1  新建或重写画面
+│  ├─ visu_edit  L1  修改已有画面的控件
+│  ├─ visu_generate  L1  从 PLC 变量自动生成画面
+│  ├─ visu_page  L1  画面改名、复制、移除
+│  ├─ visu_check  L1  检查绑定变量、类型、引用和布局  【增强：变量索引，文字放不放得下】
+│  ├─ visu_preview  L1  生成预览图
+│  ├─ visu_manager  L1  起始画面、缩放、客户端设置
+│  ├─ plc_textlist  L1  文本列表、多语言、图片池
+│  └─ xae_visu_create  L2  由 XAE 创建管理器、画面、客户端
+├─ 编译、纠错与自动测试（9）
+│  ├─ xae_build  L2  编译当前解决方案，返回错误/警告列表
+│  ├─ xae_errors  L2  读取 XAE 错误列表
+│  ├─ plc_check  L1  静态检查（语法、类型、块配对等，不是编译）
+│  ├─ plc_check_all  L2  XAE“检查全部对象”
+│  ├─ plc_static_analysis  L2  TE1200 静态分析
+│  ├─ plc_autofix  L1  编译并自动纠错，最多 3 轮
+│  ├─ st_test  L1  离线运行 ST 源码并比对期望值（模拟）  【增强：用例可直接写在调用里，可逐周期记录；凸轮、探针、共用体也能仿真】
+│  ├─ st_test_generate  L1  记录功能块的现有行为，生成测试文件
+│  └─ run_regression  L1  运行冻结的回归测试
+├─ XAE 窗口与工程树（22）
+│  ├─ 窗口与方案
+│  │  ├─ xae_start  L2  连接已打开的 XAE，没有才启动
+│  │  ├─ xae_status  L2  窗口、工程、进程、对话框、上次编译
+│  │  ├─ xae_output  L2  读取 XAE 输出窗口的文字
+│  │  ├─ xae_show  L2  显示或恢复 XAE 窗口
+│  │  ├─ xae_dialog  L2  读取弹出的对话框；只按唯一的“确定/关闭”或“取消”
+│  │  ├─ xae_open  L2  在 XAE 中打开工作区里的 .sln
+│  │  ├─ xae_save  L2  保存 XAE 中当前解决方案的全部修改
+│  │  ├─ xae_close  L2  关闭 XAE 中的当前解决方案
+│  │  ├─ xae_quit  L2  断开自动化，窗口保留
+│  │  └─ xae_helpers  L2  接口自检
+│  └─ 工程树
+│     ├─ xae_tree  L2  浏览 TwinCAT 工程树
+│     ├─ xae_item_xml  L2  导出工程树节点的 XML 描述
+│     ├─ xae_set_values  L2  修改节点参数并读回核对
+│     ├─ xae_set_item_xml  L2  把一段 XML 直接写入工程树节点
+│     ├─ xae_add_item  L2  新建节点（通用）
+│     ├─ xae_rename_item  L2  重命名工程树中的节点
+│     ├─ xae_delete_item  L2  删除节点
+│     ├─ xae_export_item  L2  导出 .xti 或 .tpzip
+│     ├─ xae_import_item  L2  导入 .xti、.tpzip、.plcproj
+│     ├─ xae_batch  L2  一次执行最多 200 步工程树修改
+│     ├─ xae_set_target  L2  设置工程的目标系统 NetId
+│     └─ tc_project_options  L2  目标平台 x86 / x64；节点存成独立文件
+├─ 变量映射（3）
+│  ├─ xae_link  L2  链接或取消链接两个变量
+│  ├─ xae_mapping  L2  列出当前工程中的全部变量链接，可按文字过滤
+│  └─ xae_mapping_file  L2  全部变量链接的导出、比较、导入、清除
+├─ EtherCAT 与 IO（9）
+│  ├─ io_catalog  L1  查本机设备描述（ESI）中的型号
+│  ├─ io_read  L1  EtherCAT 组态：从站、PDO、DC、启动列表
+│  ├─ io_add  L2  添加 EtherCAT 主站或端子
+│  ├─ io_scan  L2  扫描 IO 设备或端子
+│  ├─ io_add_found  L2  加入扫描到的设备
+│  ├─ tc_config  L1  任务、PLC 实例、IO 树、变量链接
+│  ├─ io_points  L1  核对 I/O 点表，或由点表生成变量  【新增】
+│  ├─ esi_read  L1  读取驱动器的 ESI 描述文件，和工程比对  【新增】
+│  └─ io_compare  L1  比较工程和现场的 EtherCAT 从站  【新增】
+├─ CANopen 与其他现场总线（5）
+│  ├─ fieldbus_catalog  L1  支持的种类；读取 GSDML 接入点和模块
+│  ├─ fieldbus_add  L2  添加 CANopen、PROFINET、PROFIBUS、DeviceNet、EAP 对象
+│  ├─ fieldbus_config  L2  站地址、波特率、DBC 导入、绑定硬件
+│  ├─ eds_read  L1  读取 CANopen 的 EDS 文件，和 PDO 映射比对  【新增】
+│  └─ bus_replay  L1  离线回放 CANopen 或 EtherCAT 记录  【新增】
+├─ 任务与实时（3）
+│  ├─ tc_task_set  L2  新建实时任务，修改周期、优先级、自动启动、核心
+│  ├─ plc_task_assign  L2  绑定 PLC 任务与实时任务，或查看当前绑定
+│  └─ tc_realtime  L2  读取和修改实时核心配置
+├─ NC 运动控制（8）
+│  ├─ nc_read  L1  NC 轴参数、链接和配置问题
+│  ├─ nc_add_axis  L2  新建 NC 轴  【增强：重复发送不会多建一根轴】
+│  ├─ mc_check  L1  检查 MC 指令的引脚、类型和调用  【增强：指出不能保证每周期调用的指令】
+│  ├─ mc_reference  L0  查 MC 指令的作用、引脚和示例  【增强：按库版本核对指令】
+│  ├─ nc_axis_link  L2  把轴接到 PLC 变量和驱动器，并读回核对
+│  ├─ motion_template  L1  生成电机控制程序、操作画面、曲线和测试
+│  ├─ motion_project  L2  一次做完整个电机控制工程，从新建到编译核对
+│  └─ motion_calc  L0  单位、行程时间、停车距离、凸轮点表、转矩换算  【新增】
+├─ C++（5）
+│  ├─ cpp_read  L1  读取源码、类、函数和模块的输入输出
+│  ├─ cpp_edit  L1  修改 .cpp 和 .h，自动生成的代码受保护
+│  ├─ cpp_file  L1  新建、登记、移除、改名源文件
+│  ├─ cpp_module  L1  给模块加输入、输出、参数
+│  └─ cpp_project  L2  新建、加模块、加入、代码生成、编译
+├─ TcCOM、Analytics、Scope、安全、路由（9）
+│  ├─ tc_module  L2  TcCOM 模块：列出、添加、符号、任务
+│  ├─ tc_system_read  L1  TcCOM、授权、变体、事件类（只读）
+│  ├─ tc_analytics  L2  数据记录器和数据流：列出、添加、删除
+│  ├─ scope_create  L1  按 PLC 变量生成 .tcscopex
+│  ├─ scope_edit  L1  往已有 Scope 工程加曲线、加图表  【增强：整套换轴、另存】
+│  ├─ scope_read  L1  读取 .tcscopex（只读）  【增强：核对曲线变量】
+│  ├─ safety_read  L1  TwinSAFE 清单（只读）
+│  ├─ tc_routes  L2  列出或搜索 ADS 路由
+│  └─ scope_export  L1  把 Scope 记录转成 CSV  【新增】
+├─ 数据分析（1）
+│  └─ signal_analyze  L1  分析示波器和试验数据：跟随误差、超调、减速比、空程等  【新增】
+├─ 在线监视（离线模式下拒绝）（12）
+│  ├─ ads_status  L3  读取本机 TwinCAT 运行时状态
+│  ├─ ads_plc_info  L3  应用、任务周期、超周期计数
+│  ├─ ads_symbols  L3  列出 PLC 符号表  【增强：线上变量和源码对比】
+│  ├─ ads_types  L3  查看 PLC 数据类型的布局
+│  ├─ ads_read  L3  读取 PLC 变量当前值
+│  ├─ ads_sample  L3  按间隔采样变量
+│  ├─ rt_status  L3  CPU 负载、实时延迟
+│  ├─ io_devices_online  L3  运行时中加载的 IO 设备
+│  ├─ ethercat_status  L3  EtherCAT 在线诊断
+│  ├─ coe_read  L3  读从站 CoE 对象
+│  ├─ scope_record  L3  录制 Scope 曲线并导出，逐步核对文件  【新增】
+│  └─ ads_watch  L3  条件满足时记录变量的前后数据  【新增】
+└─ 运行控制（离线模式下拒绝，且需桌面确认）（9）
+   ├─ xae_activate  L4  激活配置并重启 TwinCAT 运行时
+   ├─ xae_plc_login  L4  登录 PLC 并下载当前程序，start=true 时随后启动
+   ├─ xae_plc_logout  L4  从 PLC 注销
+   ├─ plc_deploy  L4  编译、激活、下载、启动
+   ├─ ads_plc_control  L4  启动、停止或复位 PLC
+   ├─ ads_system_mode  L4  切换 Run 或 Config
+   ├─ ads_write  L4  写 PLC 变量
+   ├─ coe_write  L4  写从站 CoE 对象
+   └─ ethercat_set_state  L4  请求 EtherCAT 从站切换状态
+
+二、内部操作
+
+├─ XAE 工作进程 xae_worker.ps1（64 个操作）
+│  ├─ 连接与窗口
+│  │  ├─ ping  应答
+│  │  ├─ status  状态
+│  │  ├─ output  读取输出窗口
+│  │  ├─ remote_manager  读取 Remote Manager 版本
+│  │  ├─ scope_list  列出方案里的 Scope
+│  │  ├─ scope_record  录制、停止、保存 Scope
+│  │  ├─ instances  列出已打开的 XAE
+│  │  ├─ start  连接或启动
+│  │  ├─ docs  未保存的文档
+│  │  ├─ show  显示窗口
+│  │  ├─ quit  断开
+│  │  └─ helpers  接口自检
+│  ├─ 方案
+│  │  ├─ open  打开
+│  │  ├─ sync_text  不重新加载就更新代码
+│  │  ├─ save  保存
+│  │  ├─ close  关闭
+│  │  ├─ new_project  新建工程
+│  │  └─ save_archive  归档
+│  ├─ 编译与检查
+│  │  ├─ build  编译
+│  │  ├─ errors  错误列表
+│  │  ├─ check_all  检查全部对象
+│  │  ├─ static_analysis  静态分析
+│  │  ├─ build_project  编译单个工程
+│  │  └─ clean  只清理
+│  ├─ 工程树
+│  │  ├─ tree  浏览
+│  │  ├─ xml  读 XML
+│  │  ├─ consume  写 XML
+│  │  ├─ create  新建
+│  │  ├─ delete  删除
+│  │  ├─ rename  重命名
+│  │  ├─ disable  禁用
+│  │  ├─ export_child  导出
+│  │  ├─ import_child  导入
+│  │  ├─ plcs  列出 PLC
+│  │  └─ lookup  一次核对多个路径是否存在
+│  ├─ 映射
+│  │  ├─ link  链接
+│  │  ├─ unlink  取消链接
+│  │  ├─ mapping  读取全部映射
+│  │  ├─ mapping_import  导入映射
+│  │  └─ mapping_clear  清除映射
+│  ├─ PLC
+│  │  ├─ plcopen_export  导出
+│  │  ├─ plcopen_import  导入
+│  │  ├─ save_library  另存为库
+│  │  ├─ scan_libraries  已安装库
+│  │  ├─ references  引用
+│  │  ├─ placeholder  占位符
+│  │  ├─ task_assign  绑定任务
+│  │  ├─ task_linked  读取绑定的任务
+│  │  ├─ repositories  库仓库列表
+│  │  └─ library_install  安装库文件
+│  ├─ 配置
+│  │  ├─ target_get  读目标
+│  │  ├─ target_set  设目标
+│  │  ├─ variant_get  读变体
+│  │  ├─ variant_set  改变体
+│  │  ├─ claim  绑定硬件
+│  │  ├─ modules  模块列表
+│  │  ├─ module_context  模块任务
+│  │  ├─ cpp_create  新建 C++ 工程
+│  │  ├─ platform_get  读目标平台
+│  │  ├─ platform_set  设目标平台
+│  │  └─ own_file  独立文件设置
+│  └─ 运行控制（离线模式下拒绝）
+│     ├─ activate  激活并重启
+│     ├─ login  登录下载
+│     └─ logout  注销
+├─ Python 模块 server/lib
+│  ├─ ads.py  直接 ADS 通信
+│  ├─ autofix.py  自动纠错规则
+│  ├─ cache.py  解析缓存
+│  ├─ codes.py  错误码和状态字
+│  ├─ cpp.py  C++ 源码、工程文件和模块描述
+│  ├─ chart.py  SFC、CFC 图形代码读取
+│  ├─ diag.py  耗时与诊断记录
+│  ├─ esi.py  ESI、EDS 描述文件
+│  ├─ fs.py  目录边界与读写
+│  ├─ history.py  修改历史与撤销
+│  ├─ jobs.py  长任务收据
+│  ├─ layout.py  结构体内存布局
+│  ├─ lint.py  代码规则检查
+│  ├─ symbols.py  按类型判断变量归属
+│  ├─ tables.py  CSV、XLSX 表格读取
+│  ├─ stexec.py  离线仿真：把 ST 翻译后逐周期执行
+│  ├─ links.py  变量链接的解析与比较
+│  ├─ loadcheck.py  打开前检查工程文件
+│  ├─ mc2.py  MC 指令引脚和简化的轴模型
+│  ├─ offline.py  离线模式与安全工程拦截
+│  ├─ onlinechange.py  在线变更的影响分析
+│  ├─ outside.py  登记文件夹里的文件管理
+│  ├─ plclibs.py  本机已安装的库
+│  ├─ plcproj.py  PLC 工程文件
+│  ├─ pragmas.py  条件编译
+│  ├─ scope.py  Scope 文件
+│  ├─ signals.py  曲线和试验数据分析
+│  ├─ snippets.py  代码模板
+│  ├─ st.py  ST 静态检查
+│  ├─ stsim.py  ST 离线模拟器
+│  ├─ tasksync.py  任务周期的三处同步
+│  ├─ tcobj.py  PLC 对象文件
+│  ├─ tsx.py  TwinCAT 工程文件
+│  ├─ visu.py  可视化文件
+│  ├─ winobs.py  窗口观察
+│  └─ xae_bridge.py  与 XAE 工作进程通信
+└─ TcAutomation.exe（58 个操作，原版入口单独启动，便携版 178 个工具不调用它）
+   ├─ 工程（engineering）
+   │  ├─ build  编译
+   │  ├─ clean  清理
+   │  ├─ info  工程信息
+   │  ├─ list_plcs  PLC 列表
+   │  ├─ set_target  设目标
+   │  ├─ set_boot_project  引导项目
+   │  ├─ disable_io  禁用 IO
+   │  ├─ set_variant  变体
+   │  ├─ list_tasks  任务
+   │  ├─ configure_task  任务设置
+   │  ├─ configure_rt  实时设置
+   │  ├─ check_all_objects  检查全部对象
+   │  ├─ static_analysis  静态分析
+   │  ├─ generate_library  生成库
+   │  ├─ get_error_list  错误列表
+   │  ├─ symbols  编译后的符号
+   │  ├─ activate  激活
+   │  ├─ restart  重启
+   │  ├─ matching_login  登录未改动的程序
+   │  ├─ read_plc_source  读源码
+   │  ├─ edit_plc_source  改源码
+   │  └─ online_change  在线修改
+   ├─ PLC 对象（engineering）
+   │  ├─ list_objects  列出
+   │  ├─ read_object  读取
+   │  ├─ create_folder  新建文件夹
+   │  ├─ create_object  新建
+   │  ├─ update_object  修改
+   │  ├─ rename_object  重命名
+   │  ├─ delete_object  删除
+   │  ├─ move_object  移动
+   │  ├─ import_objects  导入
+   │  └─ export_objects  导出
+   ├─ 流程（workflow）
+   │  ├─ deploy  部署
+   │  ├─ test  运行 TcUnit 测试
+   │  └─ build_verify  编译并核对符号
+   ├─ 运行时（runtime）
+   │  ├─ get_state  读状态
+   │  ├─ set_state  改状态
+   │  ├─ ping_target  是否可达
+   │  ├─ list_symbols  符号
+   │  ├─ read_var  读变量
+   │  ├─ read_var_list  读多个
+   │  ├─ write_var  写变量
+   │  ├─ write_var_list  写多个
+   │  ├─ read_plc_log  事件日志
+   │  └─ record  记录为 CSV
+   ├─ 路由（system）
+   │  ├─ routes  列表
+   │  ├─ route_upsert  添加
+   │  └─ route_remove  移除
+   ├─ Scope
+   │  ├─ create_config  新建配置
+   │  └─ start、stop、status、export  未启用
+   └─ HMI（TE2000）
+      ├─ inspect  检查
+      ├─ preflight  发布前核对
+      ├─ build  编译
+      ├─ publish  发布
+      └─ status  状态
+
+三、参考项目 TwinCAT-XAE-MCP：25 个工具，169 个功能
+✔ 已有 143　　◐ 部分已有 12　　✘ 没有 14
+箭头后是现有的对应工具；★ 表示在 3.3 或以后完成或改进；[高][中][低] 是建议的优先级，[不加] 是不建议增加
+
+├─ xae（10）
+│  ├─ ✔ status  状态  → xae_status
+│  ├─ ✔ open_solution  打开方案  → xae_open
+│  ├─ ✔ save_all  全部保存  → xae_save
+│  ├─ ✔ active_document  当前打开的文档  → xae_status  ★
+│  ├─ ✔ selected_items  当前选中的对象  → xae_status  ★
+│  ├─ ✔ error_list  读取错误列表  → xae_errors(level, text)
+│  ├─ ✘ clear_error_list  清空错误列表  [不加]
+│  ├─ ✘ list_commands  列出 XAE 命令  [不加]
+│  ├─ ✔ dialog_probe  查看弹出的对话框  → xae_dialog(action="read")
+│  └─ ◐ dialog_resolve  点击对话框按钮  → xae_dialog(action="press") （只按唯一的“确定/关闭”或“取消”，其余由你决定）  [不加]
+├─ xae_build（3）
+│  ├─ ✔ clean  只清理  → xae_build(clean_only=true)  ★
+│  ├─ ✔ build  编译  → xae_build, plc_change, plc_autofix
+│  └─ ✔ rebuild  重新编译  → xae_build(clean=true)
+├─ xae_command（1）
+│  └─ ✘ 执行任意 XAE 原始命令  [不加]
+├─ tc_tree（17）
+│  ├─ ✔ get  读取一个节点  → xae_tree(depth=0)
+│  ├─ ✔ children  列出子节点  → xae_tree  [低]
+│  ├─ ✔ exists  节点是否存在  → xae_tree(paths)  ★
+│  ├─ ✔ exists_batch  批量判断是否存在  → xae_tree(paths)  ★
+│  ├─ ✔ get_batch  批量读取节点  → xae_tree(paths)  ★
+│  ├─ ✔ get_xml  读取节点 XML  → xae_item_xml
+│  ├─ ✔ set_xml  写入节点 XML  → xae_set_item_xml, xae_set_values  [中]
+│  ├─ ✔ set_xml_batch  批量写入 XML  → xae_batch(op="xml")  ★
+│  ├─ ✔ rename  重命名  → xae_rename_item
+│  ├─ ✔ rename_batch  批量重命名  → xae_batch (op=rename)
+│  ├─ ✔ create  新建节点  → xae_add_item(before)
+│  ├─ ✔ create_batch  批量新建  → xae_batch(op="add", before)
+│  ├─ ✔ delete  删除  → xae_delete_item
+│  ├─ ✔ delete_batch  批量删除  → xae_batch (op=delete)
+│  ├─ ✔ import  导入模板  → xae_import_item
+│  ├─ ✔ export  导出模板  → xae_export_item
+│  └─ ✘ focus  在界面中定位节点  [低]
+├─ tc_ethercat（1）
+│  └─ ✔ 按机架批量添加 EtherCAT 端子  → io_add(before), xae_batch(op="box", before)
+├─ tc_link（6）
+│  ├─ ✔ link  链接变量  → xae_link
+│  ├─ ✔ unlink  取消链接  → xae_link(unlink=true)
+│  ├─ ✔ resolve  解析变量路径  → xae_tree(paths)，给出最接近的路径  ★
+│  ├─ ✔ link_batch  批量链接  → xae_batch (op=link)
+│  ├─ ✔ unlink_batch  批量取消链接  → xae_batch(op="unlink")
+│  └─ ✔ links  查看某变量的链接  → xae_mapping(filter), tc_config, io_read
+├─ tc_system（5）
+│  ├─ ✔ get_netid  读取目标 NetId  → xae_status, twincat_environment
+│  ├─ ✔ set_netid  设置目标 NetId  → xae_set_target
+│  ├─ ✔ errors  系统管理器消息  → xae_errors; 失败信息中附带
+│  ├─ ✘ rescan_plc  重新扫描 PLC 工程  [低]
+│  └─ ✔ scan_io_boxes  扫描 IO 端子  → io_scan(target="boxes")
+├─ tc_mapping（3）
+│  ├─ ✔ produce  导出全部映射  → xae_mapping_file(action="export")
+│  ├─ ✔ consume  导入全部映射  → xae_mapping_file(action="import")
+│  └─ ✔ clear  清除全部映射  → xae_mapping_file(action="clear")
+├─ nc（3）
+│  ├─ ✔ tasks  NC 任务  → nc_read, xae_tree(path="TINC")
+│  ├─ ✔ axes  NC 轴列表  → nc_read
+│  └─ ✔ axis  单根轴  → nc_read(axis)
+├─ tc_task（10）
+│  ├─ ✔ list  任务列表  → tc_config, plc_project_tree, xae_tree(path="TIRT")
+│  ├─ ✔ get  读取任务  → xae_item_xml(path="TIRT^...")
+│  ├─ ✔ create  新建任务  → tc_task_set(create=true)  ★
+│  ├─ ✔ set_params  设置周期、优先级、自启动  → tc_task_set  ★
+│  ├─ ✔ add_image_var  添加任务映像变量  → fieldbus_add(kind="variable", parent="TIRT^...")  ★
+│  ├─ ✔ get_rt_settings  读取实时设置  → tc_realtime(action="get")
+│  ├─ ✔ set_rt_settings  修改实时设置  → tc_realtime(action="set")
+│  ├─ ✔ bind_cpu  绑定 CPU 核心  → tc_task_set(core)  ★
+│  ├─ ✔ get_linked_task  读取 PLC 绑定的任务  → plc_task_assign()  ★
+│  └─ ✔ set_linked_task  绑定 PLC 与任务  → plc_task_assign
+├─ plc_download（1）
+│  └─ ✔ 下载 PLC  → plc_deploy, xae_plc_login, xae_activate(boot_project)
+├─ plc_session（2）
+│  ├─ ✔ status  是否已登录  → xae_status  ★
+│  └─ ✔ logout  注销  → xae_plc_logout
+├─ plc_project（9）
+│  ├─ ✔ create_from_template  按模板新建 PLC 工程  → tc_new_project(add_to_open=true)  ★
+│  ├─ ✔ open  加入已有 PLC 工程  → xae_import_item
+│  ├─ ✔ info  工程信息  → plc_overview, project_summary, xae_status
+│  ├─ ◐ set_boot_flags  引导项目标志  → xae_activate(boot_project); TcAutomation.exe set-boot-project  [低]
+│  ├─ ◐ generate_boot_project  生成引导项目  → xae_activate(boot_project); TcAutomation.exe set-boot-project  [低]
+│  ├─ ◐ online  登录、注销、启动、停止、复位  → xae_plc_login, xae_plc_logout, ads_plc_control  [不加]
+│  ├─ ✔ plcopen_export  导出 PLCopen  → plc_export_plcopen
+│  ├─ ✔ plcopen_import  导入 PLCopen  → plc_import_plcopen(on_conflict, keep_folders)
+│  └─ ✔ save_as_library  另存为库  → plc_save_library
+├─ plc_pou（27）
+│  ├─ ✔ create  新建对象  → plc_write_object, plc_add_member, xae_visu_create  ★
+│  ├─ ✔ create_batch  批量新建对象  → plc_change
+│  ├─ ◐ create_folder  新建文件夹  → plc_write_object（folder 参数）; TcAutomation.exe create-plc-folder  [低]
+│  ├─ ◐ create_folder_batch  批量新建文件夹  → plc_change （folder 参数）; xae_batch  [低]
+│  ├─ ✔ import_template  导入 POU 文件  → plc_copy_object(from_project)  ★
+│  ├─ ✔ get_decl  读取声明  → plc_read, plc_variables  [低]
+│  ├─ ✔ get_impl  读取实现  → plc_read  [低]
+│  ├─ ✔ get_document  读取对象原始 XML  → plc_read(part="file")  ★
+│  ├─ ✔ get_graphical  读取图形代码  → plc_graphic_read  ★
+│  ├─ ✔ outline  对象大纲  → plc_project_tree, plc_variables
+│  ├─ ✔ set_decl  写声明  → plc_update_code
+│  ├─ ✔ set_decl_batch  批量写声明  → plc_change
+│  ├─ ✔ set_impl  写实现  → plc_update_code
+│  ├─ ✔ set_impl_batch  批量写实现  → plc_change
+│  ├─ ✘ set_document  写对象原始 XML  [不加]
+│  ├─ ✔ check_objects  检查全部对象  → plc_check_all
+│  ├─ ✔ replace  替换部分文字  → plc_edit, plc_change(patch)
+│  ├─ ✔ replace_lines  按行替换  → plc_edit, plc_change(patch)
+│  ├─ ✔ insert  插入代码  → plc_edit, plc_change(patch)
+│  ├─ ✔ insert_in_var_block  在变量区插入  → plc_edit, plc_change(patch)
+│  ├─ ✔ append  在末尾追加  → plc_edit, plc_change(patch)
+│  ├─ ✔ tree  对象树  → plc_project_tree
+│  ├─ ✔ find  按名称查找  → plc_project_tree, plc_xref
+│  ├─ ✔ search  搜索代码  → plc_search(regex=true)  ★
+│  ├─ ✔ delete  删除对象  → plc_remove_object
+│  ├─ ✔ rename  重命名对象  → plc_rename_object
+│  └─ ✔ move  移动对象  → plc_rename_object(folder)  ★
+├─ plc_library（13）
+│  ├─ ✔ list  库引用列表  → plc_library(action="list"), plc_library_lock(action="list")
+│  ├─ ✔ scan  已安装的库  → plc_libraries_installed, plc_library_search
+│  ├─ ✔ repos  库仓库列表  → plc_libraries_installed  ★
+│  ├─ ✔ add_library  添加库  → plc_library(action="add")
+│  ├─ ✔ add_placeholder  添加占位符  → plc_library(action="add")
+│  ├─ ✔ set_resolution  固定占位符版本  → plc_library_lock(action="set")
+│  ├─ ✔ freeze  冻结版本  → plc_library_lock(action="freeze")
+│  ├─ ✔ remove_reference  移除引用  → plc_library(action="remove")
+│  ├─ ✔ install_library  安装库文件  → plc_library_install（桌面确认）  ★
+│  ├─ ✘ uninstall_library  卸载库  [不加]
+│  ├─ ✘ insert_repository  添加仓库  [不加]
+│  ├─ ✘ remove_repository  移除仓库  [不加]
+│  └─ ✘ move_repository  调整仓库顺序  [不加]
+├─ tc_route（5）
+│  ├─ ✔ list  路由列表  → tc_routes(action="list")
+│  ├─ ✔ broadcast_search  广播搜索  → tc_routes(action="search")  ★
+│  ├─ ✔ search_host  按主机搜索  → tc_routes(action="search", search=...)  ★
+│  ├─ ◐ add_route  添加远程路由  → TcAutomation.exe route_upsert  [不加]
+│  └─ ✘ add_project_route  添加工程路由  [不加]
+├─ tc_settings（10）
+│  ├─ ✔ get_silent_mode  读取静默模式  → xae_status
+│  ├─ ◐ set_silent_mode  设置静默模式  → settings.json 的 silent_mode （执行操作时自动开关）  [不加]
+│  ├─ ✔ get_target_platform  读取目标平台  → tc_project_options
+│  ├─ ✔ set_target_platform  设置目标平台  → tc_project_options(platform)
+│  ├─ ✔ save_solution_archive  保存整个方案归档  → tc_save_archive
+│  ├─ ✔ save_plc_archive  保存 PLC 归档  → xae_export_item (.tpzip)
+│  ├─ ✔ get_independent_file  读取独立文件设置  → tc_project_options(path)  ★
+│  ├─ ✔ set_independent_file  修改独立文件设置  → tc_project_options(path, own_file)  ★
+│  ├─ ✔ get_disabled  读取禁用状态  → xae_tree (disabled)
+│  └─ ✔ set_disabled  设置禁用状态  → xae_batch (op=disable, enable)
+├─ tc_fieldbus（10）
+│  ├─ ✔ create_device  新建主站或从站  → fieldbus_add
+│  ├─ ✔ create_batch  批量新建  → xae_batch(op="fieldbus")  ★
+│  ├─ ✔ list_resources  可绑定硬件  → fieldbus_config(action="resources")
+│  ├─ ✔ claim_resources  绑定硬件  → fieldbus_config(action="claim")
+│  ├─ ✔ create_gsd_box  按 GSD/GSDML 添加站点  → fieldbus_add(profinet_box, profibus_box), fieldbus_catalog
+│  ├─ ✔ add_netvar  添加网络变量  → fieldbus_add(eap_publisher, eap_subscriber, variable)
+│  ├─ ✔ set_station_address  设置站地址  → fieldbus_config(action="address")
+│  ├─ ✔ import_dbc  导入 DBC  → fieldbus_config(action="dbc_import")
+│  ├─ ✔ get_xml  读取 XML  → xae_item_xml
+│  └─ ✔ set_xml  写入 XML  → xae_set_item_xml
+├─ tc_module（6）
+│  ├─ ✔ list  模块列表  → tc_module(action="list"), tc_system_read
+│  ├─ ✔ create  添加模块  → tc_module(action="add")
+│  ├─ ✔ get_xml  读取 XML  → xae_item_xml
+│  ├─ ✔ set_xml  写入 XML  → xae_set_item_xml
+│  ├─ ✔ enable_symbols  打开符号  → tc_module(action="symbols")
+│  └─ ✔ set_context  绑定任务  → tc_module(action="task")
+├─ tc_cpp（7）
+│  ├─ ✔ create_project  新建 C++ 工程  → cpp_project(action="create")
+│  ├─ ✔ create_module  添加模块类  → cpp_project(action="add_module")
+│  ├─ ✔ open  加入已有工程  → cpp_project(action="open")
+│  ├─ ✔ tmc_codegen  TMC 代码生成  → cpp_project(action="codegen")
+│  ├─ ◐ set_props  工程属性  → xae_set_values  [低]
+│  ├─ ✔ build  编译  → cpp_project(action="build")
+│  └─ ✘ publish  发布  [不加]
+├─ tc_measurement（9）
+│  ├─ ◐ scope_create  新建 Scope 工程  → scope_create  [低]
+│  ├─ ✔ scope_add_child  添加图表或通道  → scope_edit(charts)  ★
+│  ├─ ◐ scope_rename  重命名 Scope 元素  → scope_edit(rename) （只有图表）  ★  [低]
+│  ├─ ✔ scope_record  记录波形  → scope_record, scope_export  ★
+│  ├─ ✘ analytics_create  新建 Analytics 工程  [低]
+│  ├─ ✔ logger_create  添加数据记录器  → tc_analytics(action="add", kind="logger")
+│  ├─ ✔ logger_delete  删除数据记录器  → tc_analytics(action="delete")
+│  ├─ ✔ stream_create  添加数据流  → tc_analytics(action="add", kind="stream")
+│  └─ ✔ stream_delete  删除数据流  → tc_analytics(action="delete")
+├─ tc_license（3）
+│  ├─ ✔ list  授权设备列表  → tc_system_read, tc_license_info  ★
+│  ├─ ◐ add  添加授权设备  → xae_add_item(parent="TIRC^License")  [低]
+│  └─ ✘ activate_response  激活授权响应文件  [不加]
+├─ tc_variant（6）
+│  ├─ ✔ get_config  读取变体定义  → tc_variant(action="get")
+│  ├─ ✔ get_current  当前变体  → tc_variant(action="get")
+│  ├─ ✔ set_config  修改变体定义  → tc_variant(action="define" / "remove")  ★
+│  ├─ ✔ select  切换变体  → tc_variant(action="select")
+│  ├─ ✔ disable  在变体中禁用  → tc_variant(action="disable")
+│  └─ ✔ enable  在变体中启用  → tc_variant(action="enable")
+├─ twincat_activate_configuration（1）
+│  └─ ✔ 激活配置  → xae_activate, plc_deploy
+└─ twincat_restart_runtime（1）
+   └─ ✔ 重启运行时  → ads_system_mode(mode="run"), xae_activate
+
+四、完成情况和还没做的
+
+├─ 已完成
+│  ├─ 3.2：A 错误与对话框，B PLC 局部修改，C 变量映射，D IO 顺序与目标平台
+│  ├─ 4.0：按 300 道现场题目补齐：数据分析、驱动器描述文件、错误码、运动计算、交付检查、Scope 录制
+│  ├─ 3.9：修复真实运行中发现的问题：编译结论、轴链接、中文乱码、指示灯、工程加载失败
+│  ├─ 3.8：修复第一次真实运行发现的问题；读取输出窗口、核对库成员、修改工程文件
+│  ├─ 3.6、3.7：电机控制：指令速查和检查、程序模板、轴绑定、一次做完整个工程
+│  ├─ 3.5：文件管理、打开归档、导出到指定位置
+│  ├─ 3.4：PLC 审查、改名重构、版本对比、变量表、内存布局、工程文档、测试生成、速查；读取 SFC 和 CFC；离线检查和仿真重写，速度提高
+│  └─ 3.3
+│     ├─ C++ 源码：读、改、新建和移除文件，给模块加输入输出和参数
+│     ├─ E PLC 对象与库：转换、参数列表、接口属性，跨工程复制，移动，安装库，第二个 PLC
+│     ├─ F 任务、总线与工程设置：新建任务、自动启动、核心、过程映像，独立文件，路由搜索等待应答
+│     └─ 其余小项：正则搜索、按行读取、Scope 加曲线、只清理、删除变体、批量写 XML
+├─ 缺少真实样例，暂时不做
+│  ├─ CANopen：修改 PDO 映射与通信参数、SDO 启动列表、心跳（描述文件和记录已经能读）
+│  └─ EtherCAT：修改 PDO 分配、DC 设置的专用工具（已经能读取和比对）
+├─ 可以以后再加，用处较小
+│  └─ 在界面中定位节点，重新扫描 PLC 工程，新建 Analytics 工程，C++ 工程属性
+└─ 不增加
+   ├─ 任意 XAE 命令、对象原始 XML 写入、激活授权、C++ 发布和签名
+   ├─ 添加路由、复位到初始状态：由现场工程师在 XAE 中操作
+   └─ 卸载库、增删库仓库：影响整台电脑
+
+说明：以前的版本在真实 XAE 里用过，发现的问题已经修改。4.0 只用模拟的 XAE 和 PLC 测试过，还没有回到真实 XAE 复测；C++ 没有经过编译器。请用 onsite_check.bat 在装有 XAE 的电脑上确认。

@@ -37,6 +37,7 @@ def load(project, texts=None):
     info = plcproj.info(ptext)
     m = stsim.Project()
     m.libs = {x['name'].split(',')[0].strip().upper() for x in info['libraries']}
+    m.defines = info['defines']
     out = {pp: ptext}
     files = fs.Batch(pp)
     for x in info['compiles']:

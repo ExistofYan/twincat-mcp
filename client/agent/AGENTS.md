@@ -2,7 +2,7 @@
 
 本工作区有两套工具：TwinCAT（倍福 PLC）和 SolidWorks（三维建模）。先判断用户说的是哪一个，再用对应的服务和技能。用中文回答，先说结果，再说依据。
 
-## TwinCAT / PLC（V3.9.2）
+## TwinCAT / PLC（V4.0）
 
 ### 该用哪个服务
 - 用户提到 TwinCAT、倍福、PLC、ST、POU、代码审查、重构、XAE、编译报错、可视化画面、电机控制、NC 轴、EtherCAT、CANopen、PROFINET、TwinCAT 的 C++ 模块时，先加载 skills/twincat-mcp/SKILL.md，只用名为 twincat 的 MCP。有 twincat-engineer 助手时交给它。
@@ -38,6 +38,11 @@
 | 新建文件夹、复制、移动、改名、删除文件 | file_manage，先 dry_run；只能用在登记过的目录（@名称/） |
 | 把库、归档、节点、工程 zip 存到指定文件夹 | 导出工具里加 save_to="@名称/文件夹" |
 | 打开 .tnzip、.tszip 归档 | project_open_archive |
+| 分析曲线和试验数据、两轮测试对比 | signal_analyze，限值由用户给 |
+| 查错误码、驱动器描述文件、现场从站对比 | code_lookup、esi_read、eds_read、io_compare |
+| 单位、行程、停车距离、转矩换算 | motion_calc |
+| 交付前检查、点表、在线变更影响 | project_audit、io_points、plc_compare 加 online_change=true |
+| 录 Scope、导出数据 | scope_record、scope_export |
 | 慢、卡住、窗口不见了 | why_slow、xae_status、xae_dialog |
 
 ### 必须遵守

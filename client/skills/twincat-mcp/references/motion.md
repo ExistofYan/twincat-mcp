@@ -69,10 +69,11 @@
 
 ## 离线仿真的范围
 st_test 里的 NC 轴是简化模型：梯形速度、没有加加速度、没有真实驱动器和负载，位置反馈等于位置指令。能查指令逻辑、顺序、互锁、模式切换，不能查跟随误差、到位时间、转矩大小。
-没有仿真的指令返回错误号 61166（16#EEEE）：叠加运动、相位、探针、驱动器地址、轴组成、默认回零、大部分参数号。这不是 TwinCAT 的错误号，说明要到真实 XAE 里试。
+叠加运动、相位、探针、多主轴齿轮、凸轮（选表、耦合、解耦、换表、缩放、读表）都已有简化仿真。仍没有仿真的返回错误号 61166（16#EEEE）：默认回零、大部分参数号、部分叠加模式、连续探针、MC_ReinitializeEncoder、凸轮运动函数。这不是 TwinCAT 的错误号，说明要到真实 XAE 里试。
 
 ## 没有收录的指令
-步进和自动整定类、MC_GearInMultiMaster、MC_TableBasedPositionCompensation、MC_BacklashCompensation、MC_PositionCorrectionLimiter、MC_OverrideFilter、MC_ReinitializeEncoder、MC_SetEncoderScalingFactor、MC_WriteNcIoOutput 等少用指令。检查时不会误报，也不会检查引脚；凸轮用 plc_snippet(kind="cam_coupling")。
+步进和自动整定类、MC_TableBasedPositionCompensation、MC_BacklashCompensation、MC_PositionCorrectionLimiter、MC_OverrideFilter、MC_SetEncoderScalingFactor、MC_WriteNcIoOutput 等少用指令。检查时不会误报，也不会检查引脚。凸轮用 plc_snippet(kind="cam_coupling")，引脚来自 TF5050 手册，还没有对照本机的库。
+mc_reference(target="4024.53") 列出这个版本的库里没有的指令，例如 MC_ReadNcIoInput、MC_ReadStopInfo、MC_ReinitializeEncoder。mc_check 会指出放在 IF 里、不能保证每个周期调用的指令。
 MC_ReadAxisComponents 和 MC_ExtSetPointGenFeedWithTorque 的引脚名在手册中不一致或没有逐项核对，用前请在 XAE 库管理器里看一眼。
 
 ## 说清楚没有验证的部分

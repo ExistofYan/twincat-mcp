@@ -39,8 +39,9 @@ def _argb(rgb):
 
 def _acquisition(s, netid, port, sample_ms):
     kind, size = TYPES[s['type'].upper()]
-    return _fresh(_fill(_tpl()['acquisition'], NETID=netid, PORT=port, SYMBOL=s['symbol'], TYPE=kind, SIZE=size, NAME=s['name'], COMMENT=s.get('comment') or '',
-                        SAMPLE=max(1, round(sample_ms * 10000)))).rstrip()
+    own = sample_ms is not None                                # a time of its own; without one the channel follows the task
+    return _fresh(_fill(_tpl()['acquisition'].replace('<UseTaskSampleTime>true', f'<UseTaskSampleTime>{"false" if own else "true"}'), NETID=netid, PORT=port, SYMBOL=s['symbol'], TYPE=kind, SIZE=size, NAME=s['name'], COMMENT=s.get('comment') or '',
+                        SAMPLE=max(1, round((sample_ms if own else 1.0) * 10000)))).rstrip()
 
 
 def _channel(s, n, acq):
@@ -63,7 +64,7 @@ def _own_name(block):
     return re.search(r'<Name>(.*?)</Name>', block, re.S)
 
 
-def extend(text, charts, rename=(), netid='127.0.0.1.1.1', port=851, sample_ms=1.0):
+def extend(text, charts, rename=(), netid='127.0.0.1.1.1', port=851, sample_ms=None):
     """Add channels to charts of a file, or whole charts, and rename. Settings, colours and windows of the file stay."""
     text = text.replace('\r\n', '\n')
     if '<DataPool' not in text:
@@ -133,7 +134,7 @@ def _titles(xml, start):
     return re.sub(r'(<Title>[A-Za-z]+_)\d+(</Title>)', lambda m: f'{m[1]}{next(n)}{m[2]}', xml)
 
 
-def build(name, charts, netid='127.0.0.1.1.1', port=851, sample_ms=1.0, record_s=600):
+def build(name, charts, netid='127.0.0.1.1.1', port=851, sample_ms=None, record_s=600):
     """charts: [{'name', 'signals': [{'symbol', 'type', 'name', 'comment'}]}]"""
     t = _tpl()
     acqs, blocks, by_symbol = [], [], {}
@@ -181,3 +182,31 @@ def read(text):
             charts.append({'name': g(ch, 'Name'), 'kind': L(ch.tag), 'signals': sig})
     return {'name': g(root, 'Name'), 'record_s': num(g(root, 'RecordTime')) / 1e7, 'charts': charts,
             'not_shown': [v['symbol'] for k, v in acq.items() if k not in used]}
+
+
+def retarget(text, replace=(), netid=None, port=None):
+    """Point every channel at other variables or another target: a finished Scope project becomes the template for the next axis. Returns (text, {old symbol: new symbol})."""
+    text, moved = text.replace('\r\n', '\n'), {}
+    swap = lambda s: _swap(s, replace)
+
+    def acq(m):
+        b = m[0]
+        s = re.search(r'<SymbolName>(.*?)</SymbolName>', b, re.S)
+        if s and swap(s[1]) != s[1]:
+            moved[unescape(s[1])] = unescape(swap(s[1]))
+        b = re.sub(r'(<(?:SymbolName|Name)>)(.*?)(</)', lambda k: k[1] + swap(k[2]) + k[3], b, flags=re.S)
+        for tag, v in (('AmsNetId', netid), ('TargetPort', port)):
+            if v is not None:
+                b = re.sub(rf'(<{tag}>).*?(</{tag}>)', lambda k: f'{k[1]}{v}{k[2]}', b)
+        return b
+
+    text = re.sub(r'<AdsAcquisition\s.*?</AdsAcquisition>', acq, text, flags=re.S)
+    if replace:
+        text = _CHART.sub(lambda m: re.sub(r'(<Name>)(.*?)(</Name>)', lambda k: k[1] + swap(k[2]) + k[3], m[0], flags=re.S), text)
+    return _fresh(text), moved
+
+
+def _swap(s, replace):
+    for old, new in replace:
+        s = re.sub(r'(?<!\w)' + re.escape(escape(old)) + r'(?!\w)', lambda _: escape(new), s, flags=re.I)
+    return s

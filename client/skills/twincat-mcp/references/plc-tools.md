@@ -52,7 +52,7 @@ plc_attribute(file) 查看；action="set", name="pack_mode", value="1" 加在对
 ## 七、用文本编辑器改：plc_text
 plc_text(project, action="export") 每个对象导出成一个 .st 文件，适合给人看、做 Git 对比或大面积修改。改完 plc_text(project="workspace/…", action="import", dry_run=true) 看改动，再正式导入。导出后工程又变过、或标记行被破坏时会整批拒绝，此时重新导出。几行的小改动仍用 plc_change。
 
-## 八、新模板 plc_snippet（共 40 个）
+## 八、新模板 plc_snippet（共 47 个）
 | kind | 用途 |
 |---|---|
 | check_bounds、check_div_dint / lint / real / lreal、check_range_signed / unsigned、check_lrange_signed / unsigned、check_pointer | TwinCAT 会自动调用的检查函数，名字固定，每个 PLC 工程一份 |
@@ -60,6 +60,7 @@ plc_text(project, action="export") 每个对象导出成一个 .st 文件，适�
 | alarm | 报警：延时、确认、复位 |
 | ramp、lowpass、moving_average | 斜坡、低通、滑动平均 |
 | ring_buffer、recipe | 环形缓冲、配方 |
+| start_permit、alarm_list、signal_capture、record_batch、csv_rotate、store_forward、byte_frame | 4.0 新增：启动许可、报警列表、触发采集、分批记录、CSV 换文件、断线补传、字节流拆帧，说明见 diagnosis.md 第八节 |
 | fb_lifecycle | FB_init、FB_reinit、FB_exit；返回里的 members 要逐个用 plc_change 的 add_member 加上 |
 
 检查函数会改变出错时的行为（例如越界时改用边界值），并增加每次访问的时间。加之前告诉用户，由用户决定，不要顺手加进生产工程。
@@ -69,5 +70,6 @@ plc_graphic_read(file) 现在能读 LD、FBD、SFC（步骤、动作、转换、
 
 ## 十、离线检查和仿真的范围
 - plc_check、plc_autofix(engine="offline")、st_test 现在支持：继承、接口、方法、属性、SUPER^、THIS^、__NEW、__QUERYINTERFACE、__TRY、指针、引用、可变长数组、LINT/ULINT、日期时间、位访问、JMP。
-- 不支持的（通信、运动、ADS、联合体、ANY、__XADD、直接写硬件地址等）会明说 UNSUPPORTED 或 NOT_RUN，不会当作通过。逐项状态查 plc_reference。
+- 不支持的（通信、ADS、ANY、__XADD、直接写硬件地址等）会明说 UNSUPPORTED 或 NOT_RUN，不会当作通过。逐项状态查 plc_reference。
+- 共用体、按字节指针、条件编译从 4.0 起能仿真；运动指令用简化的轴模型，见 motion.md。
 - 较大的工程第一次仿真要先翻译代码，约半秒；之后每个周期更快。

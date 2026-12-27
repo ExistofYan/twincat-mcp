@@ -82,8 +82,7 @@ stCam.TableType := MC_TABLETYPE_EQUIDISTANT;
 stCam.NoOfRows := 37;
 stCam.NoOfColumns := 2;
 
-fbSelect(Master := Master, Slave := Slave, CamTable := stCam, Execute := bCouple,
-         Periodic := bPeriodic, MasterAbsolute := TRUE, SlaveAbsolute := TRUE, CamTableID := nCamId);
+fbSelect(CamTable := stCam, Execute := bCouple, Periodic := bPeriodic, CamTableID := nCamId);
 fbCamIn(Master := Master, Slave := Slave, Execute := bCouple AND fbSelect.Done,
         StartMode := MC_STARTMODE_ABSOLUTE, CamTableID := nCamId);
 fbCamOut(Slave := Slave, Execute := NOT bCouple AND Slave.Status.Coupled);
@@ -877,6 +876,498 @@ IF bAlarm AND bAcked AND NOT bActive THEN
     bAlarm := FALSE;
 END_IF
 """, '安全停机由安全回路完成，不能依赖这个功能块。', 'FB_Alarm'),
+
+    'signal_capture': _fb('触发采集：在 PLC 里连续记录，触发时保留前后各一段，一个周期都不漏', [], """
+VAR_INPUT
+    bArm         : BOOL;            // 上升沿：清空并开始记录
+    bTrigger     : BOOL;            // 上升沿：触发时刻
+    fValue1      : LREAL;
+    fValue2      : LREAL;
+    nPost        : DINT := 100;     // 触发后再记多少个周期，其余位置留给触发前
+    nTimeout     : UDINT := 0;      // 等待触发的最多周期数，0 不限
+END_VAR
+VAR_OUTPUT
+    bArmed       : BOOL;
+    bDone        : BOOL;            // 采集完成，aOut1、aOut2 可读
+    bTimeout     : BOOL;            // 没有等到触发
+    nCount       : DINT;            // 有效样本数
+    nTriggerAt   : DINT;            // 触发样本在 aOut 中的下标
+    aOut1        : ARRAY[0..999] OF LREAL;   // 按时间先后排好
+    aOut2        : ARRAY[0..999] OF LREAL;
+END_VAR
+VAR CONSTANT
+    SIZE         : DINT := 1000;
+END_VAR
+VAR
+    aRing1       : ARRAY[0..999] OF LREAL;
+    aRing2       : ARRAY[0..999] OF LREAL;
+    rArm         : R_TRIG;
+    rTrigger     : R_TRIG;
+    nHead        : DINT;            // 下一个写入位置
+    nLeft        : DINT;
+    nWait        : UDINT;
+    nCopy        : DINT := -1;
+    bHit         : BOOL;
+    i            : DINT;
+END_VAR
+""", """rArm(CLK := bArm);
+rTrigger(CLK := bTrigger);
+IF rArm.Q THEN
+    bArmed := TRUE;
+    bDone := FALSE;
+    bTimeout := FALSE;
+    bHit := FALSE;
+    nCount := 0;
+    nHead := 0;
+    nWait := 0;
+    nCopy := -1;
+END_IF
+IF bArmed THEN
+    aRing1[nHead] := fValue1;
+    aRing2[nHead] := fValue2;
+    nHead := (nHead + 1) MOD SIZE;
+    nCount := MIN(nCount + 1, SIZE);
+    IF NOT bHit THEN
+        nWait := nWait + 1;
+        IF rTrigger.Q THEN
+            bHit := TRUE;
+            nLeft := LIMIT(0, nPost, SIZE - 1);
+        ELSIF nTimeout > 0 AND nWait >= nTimeout THEN
+            bTimeout := TRUE;
+            bArmed := FALSE;
+        END_IF
+    ELSE
+        nLeft := nLeft - 1;
+    END_IF
+    IF bHit AND nLeft <= 0 THEN
+        bArmed := FALSE;
+        nTriggerAt := nCount - 1 - LIMIT(0, nPost, SIZE - 1);
+        nCopy := 0;
+    END_IF
+ELSIF nCopy >= 0 THEN               // 分几个周期排好顺序，不拉长任务
+    FOR i := 1 TO 200 DO
+        IF nCopy < nCount THEN
+            aOut1[nCopy] := aRing1[(nHead - nCount + nCopy + SIZE) MOD SIZE];
+            aOut2[nCopy] := aRing2[(nHead - nCount + nCopy + SIZE) MOD SIZE];
+            nCopy := nCopy + 1;
+        END_IF
+    END_FOR
+    IF nCopy >= nCount THEN
+        nCopy := -1;
+        bDone := TRUE;
+    END_IF
+END_IF
+""", '每个 PLC 周期调用一次；样本间隔就是任务周期。用 csv_log 或 record_batch 把 aOut 写成文件，再用 signal_analyze 分析。', 'FB_SignalCapture'),
+
+    'byte_frame': _fb('字节流拆帧：帧头、长度、数据、CRC16，能处理半包、粘包和坏帧', [], """
+VAR_INPUT
+    nIn          : DINT;            // 本周期新收到的字节数
+    aIn          : ARRAY[0..255] OF BYTE;
+    nHeader      : BYTE := 16#AA;
+END_VAR
+VAR_OUTPUT
+    bFrame       : BOOL;            // 一个周期的脉冲：aData 中有一帧
+    nData        : DINT;
+    aData        : ARRAY[0..63] OF BYTE;
+    nFrames      : UDINT;           // 好帧
+    nCrcErrors   : UDINT;
+    nSkipped     : UDINT;           // 为重新对齐丢掉的字节
+    nOverflow    : UDINT;           // 缓冲放不下的字节
+END_VAR
+VAR CONSTANT
+    SIZE         : DINT := 512;
+    DATA_MAX     : DINT := 64;
+END_VAR
+VAR
+    aBuf         : ARRAY[0..511] OF BYTE;
+    nBuf         : DINT;
+    nLen         : DINT;
+    nUse         : DINT;
+    nCrc         : WORD;
+    i            : DINT;
+    k            : DINT;
+END_VAR
+""", """// 帧格式：帧头 1 字节、数据长度 1 字节、数据、CRC16（Modbus 算法，低字节在前，从帧头算起）
+bFrame := FALSE;
+FOR i := 0 TO nIn - 1 DO
+    IF nBuf < SIZE THEN
+        aBuf[nBuf] := aIn[i];
+        nBuf := nBuf + 1;
+    ELSE
+        nOverflow := nOverflow + 1;
+    END_IF
+END_FOR
+nUse := 0;                          // 每周期最多取出一帧，剩下的下个周期处理
+WHILE NOT bFrame AND nBuf - nUse >= 2 DO
+    nLen := BYTE_TO_DINT(aBuf[nUse + 1]);
+    IF aBuf[nUse] <> nHeader OR nLen = 0 OR nLen > DATA_MAX THEN
+        nUse := nUse + 1;
+        nSkipped := nSkipped + 1;
+    ELSIF nBuf - nUse < nLen + 4 THEN
+        EXIT;                       // 半包：等后面的字节
+    ELSE
+        nCrc := 16#FFFF;
+        FOR i := 0 TO nLen + 1 DO
+            nCrc := nCrc XOR BYTE_TO_WORD(aBuf[nUse + i]);
+            FOR k := 1 TO 8 DO
+                IF (nCrc AND 16#0001) <> 0 THEN
+                    nCrc := SHR(nCrc, 1) XOR 16#A001;
+                ELSE
+                    nCrc := SHR(nCrc, 1);
+                END_IF
+            END_FOR
+        END_FOR
+        IF WORD_TO_BYTE(nCrc) = aBuf[nUse + nLen + 2] AND WORD_TO_BYTE(SHR(nCrc, 8)) = aBuf[nUse + nLen + 3] THEN
+            nData := nLen;
+            FOR i := 0 TO nLen - 1 DO
+                aData[i] := aBuf[nUse + 2 + i];
+            END_FOR
+            nUse := nUse + nLen + 4;
+            nFrames := nFrames + 1;
+            bFrame := TRUE;
+        ELSE
+            nCrcErrors := nCrcErrors + 1;
+            nUse := nUse + 1;       // 从下一个字节重新找帧头
+            nSkipped := nSkipped + 1;
+        END_IF
+    END_IF
+END_WHILE
+IF nUse > 0 THEN
+    FOR i := nUse TO nBuf - 1 DO
+        aBuf[i - nUse] := aBuf[i];
+    END_FOR
+    nBuf := nBuf - nUse;
+END_IF
+""", '每个周期调用一次；没有新数据时 nIn 给 0。校验算法、帧头和长度字节以设备手册为准。', 'FB_ByteFrame'),
+
+    'store_forward': _fb('断线缓存和补传：带序号，等对方确认后才删除，补传的数据有标记', [], """
+VAR_INPUT
+    bOnline      : BOOL;            // 连接正常
+    bPut         : BOOL;            // 每个上升沿存入一条
+    fValue       : LREAL;
+    nTime        : ULINT;           // 采样时刻
+    bAck         : BOOL;            // 对方确认
+    nAckSeq      : UDINT;           // 确认的序号
+    tRetry       : TIME := T#2S;    // 多久没有确认就重发同一条
+END_VAR
+VAR_OUTPUT
+    bSend        : BOOL;            // 一个周期的脉冲：发出下面这一条
+    nSeq         : UDINT;           // 对方按序号去重
+    fOut         : LREAL;
+    nTimeOut     : ULINT;
+    bBackfill    : BOOL;            // 断线期间存下的历史数据，不能当实时值用
+    nWaiting     : DINT;            // 还没有确认的条数
+    nLost        : UDINT;           // 缓存满而丢弃的最旧数据
+END_VAR
+VAR CONSTANT
+    SIZE         : DINT := 200;
+END_VAR
+VAR
+    aValue       : ARRAY[0..199] OF LREAL;
+    aTime        : ARRAY[0..199] OF ULINT;
+    aSeq         : ARRAY[0..199] OF UDINT;
+    aOld         : ARRAY[0..199] OF BOOL;
+    nHead        : DINT;
+    nNext        : UDINT := 1;
+    n            : DINT;
+    bWaitAck     : BOOL;
+    tmrRetry     : TON;
+    rPut         : R_TRIG;
+END_VAR
+""", """bSend := FALSE;
+rPut(CLK := bPut);
+IF rPut.Q THEN
+    IF nWaiting = SIZE THEN
+        nHead := (nHead + 1) MOD SIZE;
+        nWaiting := nWaiting - 1;
+        nLost := nLost + 1;
+        bWaitAck := FALSE;
+    END_IF
+    n := (nHead + nWaiting) MOD SIZE;
+    aValue[n] := fValue;
+    aTime[n] := nTime;
+    aSeq[n] := nNext;
+    aOld[n] := NOT bOnline;
+    nNext := nNext + 1;
+    nWaiting := nWaiting + 1;
+END_IF
+IF NOT bOnline THEN
+    bWaitAck := FALSE;
+    FOR n := 0 TO nWaiting - 1 DO   // 断线时还没确认的都算历史数据
+        aOld[(nHead + n) MOD SIZE] := TRUE;
+    END_FOR
+END_IF
+IF bAck AND bWaitAck AND nWaiting > 0 AND nAckSeq = aSeq[nHead] THEN
+    nHead := (nHead + 1) MOD SIZE;
+    nWaiting := nWaiting - 1;
+    bWaitAck := FALSE;
+END_IF
+tmrRetry(IN := bWaitAck, PT := tRetry);
+IF tmrRetry.Q THEN
+    bWaitAck := FALSE;
+    tmrRetry(IN := FALSE);
+END_IF
+IF bOnline AND NOT bWaitAck AND nWaiting > 0 THEN
+    bSend := TRUE;
+    bWaitAck := TRUE;
+    nSeq := aSeq[nHead];
+    fOut := aValue[nHead];
+    nTimeOut := aTime[nHead];
+    bBackfill := aOld[nHead];
+END_IF
+""", '把 bSend 接到 tcp_client 或 mqtt_client 的发送，收到确认报文时给 bAck 和序号。接收方按序号去重，看到 bBackfill 的数据只存档。', 'FB_StoreForward'),
+
+    'record_batch': _fb('分批记录：两块缓冲轮换，写文件慢或出错时不影响控制任务，丢了多少看得见', [], """
+VAR_INPUT
+    bAdd         : BOOL;            // TRUE 的每个周期存一行
+    aRow         : ARRAY[1..4] OF LREAL;
+    bFlush       : BOOL;            // 上升沿：没有满的也交出去
+    bWritten     : BOOL;            // 写文件的功能块报告：这一批已写完
+    bFailed      : BOOL;            // 写文件的功能块报告：这一批写失败
+    nRetryMax    : UINT := 3;
+END_VAR
+VAR_OUTPUT
+    bBatch       : BOOL;            // 有一批等待写入：aOut 的前 nOut 行
+    nOut         : DINT;
+    nBatch       : UDINT;           // 批号
+    nTry         : UINT;            // 第几次写这一批
+    nLost        : UDINT;           // 丢失的行数
+    bAlarm       : BOOL;            // 有数据丢失或写入失败
+    aOut         : ARRAY[0..99, 1..4] OF LREAL;
+END_VAR
+VAR CONSTANT
+    ROWS         : DINT := 100;
+END_VAR
+VAR
+    aFill        : ARRAY[0..99, 1..4] OF LREAL;
+    nFill        : DINT;
+    rFlush       : R_TRIG;
+    rWritten     : R_TRIG;
+    rFailed      : R_TRIG;
+    bWant        : BOOL;
+    k            : INT;
+END_VAR
+""", """rFlush(CLK := bFlush);
+rWritten(CLK := bWritten);
+rFailed(CLK := bFailed);
+IF bBatch AND rWritten.Q THEN
+    bBatch := FALSE;
+ELSIF bBatch AND rFailed.Q THEN
+    bAlarm := TRUE;
+    IF nTry >= nRetryMax THEN
+        nLost := nLost + DINT_TO_UDINT(nOut);
+        bBatch := FALSE;
+    ELSE
+        nTry := nTry + 1;           // 同一批再写一次
+    END_IF
+END_IF
+IF bAdd THEN
+    IF nFill < ROWS THEN
+        FOR k := 1 TO 4 DO
+            aFill[nFill, k] := aRow[k];
+        END_FOR
+        nFill := nFill + 1;
+    ELSE
+        nLost := nLost + 1;         // 两块都满：只计数，不等待
+        bAlarm := TRUE;
+    END_IF
+END_IF
+bWant := bWant OR rFlush.Q;
+IF NOT bBatch AND nFill > 0 AND (nFill = ROWS OR bWant) THEN
+    aOut := aFill;
+    nOut := nFill;
+    nFill := 0;
+    nBatch := nBatch + 1;
+    nTry := 1;
+    bBatch := TRUE;
+    bWant := FALSE;
+END_IF
+""", '控制任务里只调用这个功能块；写文件（csv_log 或 FB_FileWrite）放在低优先级任务里。每次写完或失败给一个脉冲。', 'FB_RecordBatch'),
+
+    'start_permit': _fb('启动许可：逐项条件、首个拒绝原因、条件恢复后要重新授权', [], """
+VAR_INPUT
+    aOk          : ARRAY[1..16] OF BOOL;    // 每一项条件，TRUE 表示满足（急停和门的状态只读自安全系统）
+    nUsed        : INT := 16;               // 使用前几项
+    bRequest     : BOOL;                    // 上升沿：请求许可
+    bRevoke      : BOOL;                    // 主动收回：换操作员、退出维护、远程失联
+END_VAR
+VAR_OUTPUT
+    bReady       : BOOL;                    // 所有条件都满足，但还没有许可
+    bPermit      : BOOL;                    // 已许可；任一条件丢失立即收回，条件恢复不会自动给回
+    nMissing     : WORD;                    // 现在不满足的条件：第 0 位是第 1 项
+    nRefused     : INT;                     // 上一次请求被哪一项拒绝，0 表示没有被拒绝
+    nLostBy      : INT;                     // 许可是因为哪一项丢失的，-1 表示主动收回
+    nGrant       : UDINT;                   // 第几次许可：把它写进运动请求，旧号码的请求不再有效
+END_VAR
+VAR
+    rRequest     : R_TRIG;
+    i            : INT;
+    nFirst       : INT;
+    bArmed       : BOOL;
+END_VAR
+""", """rRequest(CLK := bRequest);
+nMissing := 0;
+nFirst := 0;
+FOR i := 1 TO LIMIT(0, nUsed, 16) DO
+    IF NOT aOk[i] THEN
+        nMissing := nMissing OR SHL(WORD#1, i - 1);
+        IF nFirst = 0 THEN
+            nFirst := i;
+        END_IF
+    END_IF
+END_FOR
+IF nUsed < 1 THEN
+    nFirst := 1;                            // 没有配置条件时不许可
+END_IF
+IF bPermit AND (nFirst > 0 OR bRevoke) THEN
+    bPermit := FALSE;
+    nLostBy := SEL(nFirst > 0, -1, nFirst);
+END_IF
+IF rRequest.Q AND bArmed THEN               // 上电时已经按着的按钮不算请求
+    nRefused := nFirst;
+    IF nFirst = 0 AND NOT bRevoke AND NOT bPermit THEN
+        bPermit := TRUE;
+        nGrant := nGrant + 1;
+        nLostBy := 0;
+    END_IF
+END_IF
+bArmed := bArmed OR NOT bRequest;
+bReady := nFirst = 0 AND NOT bPermit;
+""", '这是普通程序的联锁，不能代替安全回路。bPermit 接到使能条件；收到许可后仍要有单独的运动命令。', 'FB_StartPermit'),
+
+    'alarm_list': _fb('报警列表：首个报警、重复计数、发生/确认/消失分别记录，报警风暴时不刷屏', [], """
+VAR_INPUT
+    aActive      : ARRAY[1..32] OF BOOL;    // 故障条件，编号就是报警号
+    bAck         : BOOL;                    // 上升沿：确认现有的全部报警
+    nTime        : ULINT;                   // 当前时刻，例如 F_GetSystemTime()
+    nQuiet       : ULINT := 50000000;       // 消失后这么久之内再次发生只计数，不新增显示（单位同 nTime，默认 5 s）
+END_VAR
+VAR_OUTPUT
+    nFirst       : INT;                     // 这一轮的首个报警；全部消失并确认后清零
+    nShown       : UDINT;                   // 应该提示的新报警次数
+    nOpen        : INT;                     // 没有消失或没有确认的个数
+    aCount       : ARRAY[1..32] OF UDINT;   // 每个报警发生的次数，被抑制的也算
+    aRaised      : ARRAY[1..32] OF ULINT;   // 最近一次发生、确认、消失的时刻
+    aAcked       : ARRAY[1..32] OF ULINT;
+    aCleared     : ARRAY[1..32] OF ULINT;
+    aOpen        : ARRAY[1..32] OF BOOL;
+    aLogId       : ARRAY[0..199] OF INT;    // 原始事件：报警号，不受抑制影响
+    aLogKind     : ARRAY[0..199] OF INT;    // 1 发生，2 确认，3 消失
+    aLogTime     : ARRAY[0..199] OF ULINT;
+    nLog         : UDINT;                   // 事件总数；最新一条在 (nLog - 1) MOD 200
+END_VAR
+VAR
+    aLast        : ARRAY[1..32] OF BOOL;
+    aSeen        : ARRAY[1..32] OF BOOL;    // 已确认
+    rAck         : R_TRIG;
+    i            : INT;
+    k            : INT;
+    nPlace       : DINT;
+END_VAR
+""", """rAck(CLK := bAck);
+nOpen := 0;
+FOR i := 1 TO 32 DO
+    FOR k := 1 TO 3 DO                      // 先发生，再确认，最后消失
+        IF (k = 1 AND aActive[i] AND NOT aLast[i]) OR (k = 2 AND rAck.Q AND aOpen[i] AND NOT aSeen[i]) OR (k = 3 AND aLast[i] AND NOT aActive[i]) THEN
+            nPlace := UDINT_TO_DINT(nLog MOD 200);
+            aLogId[nPlace] := i;
+            aLogKind[nPlace] := k;
+            aLogTime[nPlace] := nTime;
+            nLog := nLog + 1;
+            CASE k OF
+                1:
+                    IF aCount[i] = 0 OR nTime - aCleared[i] > nQuiet THEN
+                        nShown := nShown + 1;
+                        aSeen[i] := FALSE;
+                    END_IF
+                    aCount[i] := aCount[i] + 1;
+                    aRaised[i] := nTime;
+                    aOpen[i] := TRUE;
+                    IF nFirst = 0 THEN
+                        nFirst := i;
+                    END_IF
+                2:
+                    aSeen[i] := TRUE;
+                    aAcked[i] := nTime;
+                3:
+                    aCleared[i] := nTime;
+            END_CASE
+        END_IF
+    END_FOR
+    aLast[i] := aActive[i];
+    IF aOpen[i] AND aSeen[i] AND NOT aActive[i] THEN
+        aOpen[i] := FALSE;
+    END_IF
+    IF aOpen[i] THEN
+        nOpen := nOpen + 1;
+    END_IF
+END_FOR
+IF nOpen = 0 THEN
+    nFirst := 0;
+END_IF
+""", '同一周期内同时发生的报警按编号从小到大排序，把可能的根本原因排在前面。事件要长期保存时，用 record_batch 或 event_message 模板写出。', 'FB_AlarmList'),
+
+    'csv_rotate': _fb('CSV 日志：按日期和行数换文件，重启后不覆盖旧文件，字段按 CSV 规则加引号', [], """
+VAR_INPUT
+    bRow         : BOOL;                    // TRUE 的每个周期生成一行
+    dtNow        : DT;                      // 控制器本地时间，例如来自 system_time 模板
+    sFolder      : STRING(100) := 'C:\\Temp\\';
+    sPrefix      : STRING(30) := 'log';
+    sHead        : STRING(200) := 'seq,time,part,torque_Nm,result';  // 表头，写明单位
+    aField       : ARRAY[1..6] OF STRING(40);
+    nFields      : INT := 1;
+    nMaxRows     : UDINT := 10000;          // 一个文件最多几行
+END_VAR
+VAR_OUTPUT
+    sPath        : STRING(200);             // 这一行写入哪个文件
+    sLine        : STRING(255);             // 一行文本，不含换行
+    bNewFile     : BOOL;                    // TRUE：先写 sHead，再写 sLine
+    bTooLong     : BOOL;                    // 一行放不下，已截断
+    nRows        : UDINT;                   // 当前文件的行数
+    nSeq         : UDINT;                   // 单调递增的行号，时间被调整时仍能排序
+END_VAR
+VAR
+    sTime        : STRING(30);
+    sDay         : STRING(10);
+    sPart        : STRING(100);
+    i            : INT;
+    k            : INT;
+END_VAR
+""", """bNewFile := FALSE;
+IF bRow THEN
+    sTime := DELETE(DT_TO_STRING(dtNow), 3, 1);     // 去掉 'DT#'
+    IF sPath = '' OR LEFT(sTime, 10) <> sDay OR nRows >= nMaxRows THEN
+        sDay := LEFT(sTime, 10);
+        sPart := sTime;                             // 文件名里不能有冒号
+        WHILE FIND(sPart, ':') > 0 DO
+            sPart := DELETE(sPart, 1, FIND(sPart, ':'));
+        END_WHILE
+        sPath := CONCAT(CONCAT(CONCAT(CONCAT(sFolder, sPrefix), '_'), sPart), CONCAT(CONCAT('_', UDINT_TO_STRING(nSeq)), '.csv'));
+        nRows := 0;
+        bNewFile := TRUE;
+    END_IF
+    nSeq := nSeq + 1;
+    nRows := nRows + 1;
+    sLine := CONCAT(CONCAT(UDINT_TO_STRING(nSeq), ','), sTime);
+    bTooLong := FALSE;
+    FOR i := 1 TO LIMIT(0, nFields, 6) DO
+        sPart := aField[i];
+        IF FIND(sPart, ',') > 0 OR FIND(sPart, '"') > 0 THEN
+            k := 1;
+            WHILE k <= LEN(sPart) DO
+                IF MID(sPart, 1, k) = '"' THEN
+                    sPart := INSERT(sPart, '"', k);
+                    k := k + 1;
+                END_IF
+                k := k + 1;
+            END_WHILE
+            sPart := CONCAT(CONCAT('"', sPart), '"');
+        END_IF
+        bTooLong := bTooLong OR LEN(sLine) + LEN(sPart) + 1 > 254;
+        sLine := CONCAT(CONCAT(sLine, ','), sPart);
+    END_FOR
+END_IF
+""", '把 sPath 和 sLine 交给 csv_log 模板写入（低优先级任务）。文件夹必须已存在；中文路径能否打开取决于控制器的代码页，要在目标机上核对。', 'FB_CsvRotate'),
 
     'ring_buffer': _fb('环形缓冲：先进先出，写满时可选拒绝或覆盖最旧的数据', [], """
 VAR_INPUT

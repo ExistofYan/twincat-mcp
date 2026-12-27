@@ -69,7 +69,7 @@ def _files(ws):
 def reference(k):
     k.t.section('v3.4 资料速查')
     r = k.call('plc_reference')
-    k.ok(len(r['areas']) == 16 and sum(a['count'] for a in r['areas']) > 900, '16 areas are listed with their counts')
+    k.ok(len(r['areas']) == 17 and sum(a['count'] for a in r['areas']) > 900, '17 areas are listed with their counts')
     r = k.call('plc_reference', query='__NEW')
     k.ok(r['items'][0]['name'] == '__NEW' and r['items'][0]['area'] == 'operator', 'exact name comes first')
     k.ok(k.call('plc_reference', query='SA0040')['items'][0]['tool'].startswith('plc_lint'), 'a rule names the tool')

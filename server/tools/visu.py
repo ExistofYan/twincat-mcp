@@ -604,9 +604,9 @@ def _shift(e, **pos):
         visu.move(e, pos)
 
 
-@c.tool('visu_check', '检查可视化：绑定的变量是否存在、类型是否合适、占位符是否匹配、Frame 传参、引用的画面、文本 id、重叠和越界，以及管理器和库是否齐全。只读，不需要 XAE。',
-        ('project',), params={'project': PROJECT, 'name': NAME}, group='project')
-def visu_check(project, name=None):
+@c.tool('visu_check', '检查可视化：绑定的变量是否存在、类型是否合适、占位符是否匹配、Frame 传参、引用的画面、文本 id、重叠和越界，以及管理器和库是否齐全。index=true 时另给反向索引：每个变量用在哪些画面的哪些控件上，悬空的绑定和没有任何动作的按钮单独列出。只读，不需要 XAE。',
+        ('project',), params={'project': PROJECT, 'name': NAME, 'index': c.B('返回变量到控件的反向索引'), 'text_fit': c.B('估算文字宽度，列出放不下的控件；全局文本列表里的每种译文都算'), 'screen': c.A(c.I('像素', 100, 20000), 'text_fit 时按这个屏幕 [宽, 高] 换算：画面比屏幕大就按比例缩小，字小于 9 像素时提示', 2, 2)}, group='project')
+def visu_check(project, name=None, index=False, text_fit=False, screen=None):
     x = Ctx(project)
     issues, n = [], 0
     for v in [x.page(name).name] if name else x.names():
@@ -651,7 +651,69 @@ def visu_check(project, name=None):
             g('warning', '缺少可视化库引用：' + ', '.join(miss))
         if not x.gtl:
             g('warning', '工程没有全局文本列表，XAE 打开时会自动建立')
-    return {'visus': [name] if name else x.names(), 'elements': n, 'check': _summary(issues), 'issues': issues[:200], 'evidence': 'SOURCE_ONLY'}
+    return {'visus': [name] if name else x.names(), 'elements': n, 'check': _summary(issues), 'issues': issues[:200], **(_index(x, [x.page(name).name] if name else x.names(), issues) if index else {}), **(_fit(x, [x.page(name).name] if name else x.names(), screen) if text_fit or screen else {}), 'evidence': 'SOURCE_ONLY'}
+
+
+def _fit(x, names, screen):
+    """Texts that need more room than their control has. Widths are estimated: 1 em for a Chinese character, 0.55 em for others."""
+    out, pages = [], []
+    lists = visu.read_textlist(fs.load(x.rel(x.gtl))[0]) if x.gtl else {'languages': [], 'rows': []}
+    trans = {r['id']: r['translations'] for r in lists['rows']}
+    em = lambda s: sum(1.0 if ord(ch) > 0x2E80 else 0.55 for ch in s)
+    for v in names:
+        if v.upper() not in x.pages:
+            continue
+        els = x.page(v).elements
+        w, h = (max([e.rect[i] + e.rect[i + 2] for e in els], default=0) for i in (0, 1))
+        k = min(1.0, *(s / max(z, 1) for s, z in zip(screen, (w, h)))) if screen else 1.0
+        small = set()
+        for e in els:
+            s = e.get(visu.TEXT) or ''
+            if not s or e.type not in visu._TEXTED + ('Label',) or e.type in ('Frame', 'GroupBox'):
+                continue
+            font = e.get(3729828405)
+            size = font.get('size', 12) if isinstance(font, dict) else 12
+            if screen and size * k < 9:
+                small.add(e.id)
+            wide = e.rect[2] - 4
+            for lang, q in [('', s)] + list(zip(lists['languages'], trans.get(e.get(visu.TEXT_ID), []))):
+                if not q:
+                    continue
+                q = _FMT.sub(lambda m: '-99999.99' if m[1].lower() in 'feg' else '-99999' if m[1].lower() in 'diu' else 'X' * 12, q)
+                rows = [em(r) * size for r in q.replace('\r', '').split('\n')]
+                wrap = e.get(4134387352) == 'LINEBREAK' or str(e.get(4134387352)).endswith('LINEBREAK')
+                need = max(rows)
+                if wrap and need > wide > 0:
+                    lines = sum(-(-r // wide) or 1 for r in rows)
+                    if lines * size * 1.25 > e.rect[3]:
+                        out.append({'visu': v, 'element': e.id, 'language': lang or '默认', 'text': q[:80], 'lines': int(lines), 'height': e.rect[3], 'needed_height': round(lines * size * 1.25)})
+                elif need > wide:
+                    out.append({'visu': v, 'element': e.id, 'language': lang or '默认', 'text': q[:80], 'width': e.rect[2], 'needed_width': round(need) + 4})
+        pages.append({'visu': v, 'size': [w, h], **({'scale': round(k, 3), **({'text_below_9px': len(small)} if small else {})} if screen else {})})
+    return {'text_too_long': out[:200], 'text_too_long_count': len(out), 'page_sizes': pages, 'text_fit_note': '宽度是估算值，占位符按 8 位数字计；最终以 XAE 或面板显示为准'}
+
+
+def _index(x, names, issues):
+    """variable -> controls that use it; the parameters of a frame count as a use on the page that passes them."""
+    found, idle = {}, []
+    for v in names:
+        if v.upper() not in x.pages:
+            continue
+        p = x.page(v)
+        own = {i['name'].upper() for i in p.interface()}
+        for e in p.elements:
+            uses = [(n, s) for n, s, _ in e.expressions()] + [('params.' + k, s) for k, s in e.params().items()]
+            for n, s in uses:
+                for sym in dict.fromkeys(re.findall(r"(?<![\w.'#])[A-Za-z_]\w*(?:\.\w+|\[[^\]]*\])+|(?<![\w.'#])[A-Za-z_]\w*(?![\w.(#'])", s or '')):
+                    if sym.upper() in ('TRUE', 'FALSE', 'NOT', 'AND', 'OR', 'XOR', 'MOD'):
+                        continue
+                    row = found.setdefault(sym if sym.split('.')[0].upper() not in own else f'{v}/{sym}', [])
+                    row.append({'visu': v, 'element': e.id, 'type': e.type, 'property': n})
+            if e.type == 'Button' and not any(n in ('tap_variable', 'toggle_variable') for n, _ in uses) and not e.actions():
+                idle.append({'visu': v, 'element': e.id, 'text': e.get(visu.TEXT) or ''})
+    broken = {(i['visu'], i.get('element'), i.get('property')) for i in issues if i['level'] == 'error' and i.get('expression')}
+    return {'index': [{'symbol': k, 'used_by': r, **({'dangling': True} if any((u['visu'], u['element'], u['property']) in broken for u in r) else {})} for k, r in sorted(found.items(), key=lambda t: t[0].upper())][:600],
+            'symbols': len(found), 'buttons_without_action': idle}
 
 
 def _start_values(x):

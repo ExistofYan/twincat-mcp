@@ -2,12 +2,13 @@
 import re
 from xml.sax.saxutils import escape, unescape
 import common as c
+from lib import pragmas
 from lib.tcobj import tree, local
 
 
 def info(text):
     root = tree(text)
-    out = {'name': None, 'guid': None, 'compiles': [], 'folders': [], 'libraries': [], 'none': []}
+    out = {'name': None, 'guid': None, 'compiles': [], 'folders': [], 'libraries': [], 'none': [], 'defines': {}}
     for el in root.iter():
         t = local(el.tag)
         if t == 'Name' and out['name'] is None and el.text:
@@ -22,6 +23,8 @@ def info(text):
         elif t in ('PlaceholderReference', 'LibraryReference', 'PlaceholderResolution') and el.get('Include'):
             res = next((x.text for x in el if local(x.tag) in ('DefaultResolution', 'Resolution')), None)
             out['libraries'].append({'kind': t, 'name': el.get('Include'), 'resolution': res})
+        elif t == 'CompilerDefines' and el.text:
+            out['defines'].update(pragmas.defines(el.text))
         elif t == 'None' and el.get('Include'):
             out['none'].append(el.get('Include'))
     return out

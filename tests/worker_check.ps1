@@ -362,6 +362,33 @@ foreach ($v in @(@('true', $true), @('0', $false), @('?', $null))) {
 Check ($null -eq (Get-LoggedIn 'TIPC^None')) 'login state: unknown stays unknown'
 $script:dte = $hold[0]; $script:sm = $hold[1]; $script:owned = $hold[2]
 
+# 4.0: the TwinCAT version chosen in the Remote Manager
+$hold = @($script:dte)
+$script:dte = A @{ Version = '15.0' }
+$script:dte | Add-Member ScriptMethod GetObject { param($n) if ($n -ne 'TcRemoteManager') { throw 'no' }; return (New-Object PSObject -Property @{ Version = '3.1.4024.53'; Versions = @('3.1.4024.53', '3.1.4024.79') }) }
+$r = Invoke-Op 'remote_manager' (A @{})
+Check ($r.version -eq '3.1.4024.53' -and $r.versions.Count -eq 2) 'remote manager: chosen and available versions'
+$script:dte = $hold[0]
+
+# 4.0: Scope documents of the solution, also in folders; a recording always stops, also when it fails.
+$meas = A @{ Log = (New-Object System.Collections.ArrayList); Bad = $false }
+$meas | Add-Member ScriptMethod ShowControl { [void]$this.Log.Add('show') }
+$meas | Add-Member ScriptMethod StartRecord { [void]$this.Log.Add('start') }
+$meas | Add-Member ScriptMethod StopRecord { [void]$this.Log.Add('stop') }
+$meas | Add-Member ScriptMethod SaveSVD { param($f) if ($this.Bad) { throw 'no data' }; [void]$this.Log.Add('save ' + $f) }
+$doc = A @{ Name = 'Axis.tcscopex'; Object = $meas }
+$sproj = A @{ Name = 'Scope'; Kind = 'm'; UniqueName = 'F\Scope.tcmproj'; ProjectItems = @($doc, (A @{ Name = 'readme.txt' })) }
+$hold = @($script:dte); $script:dte = $mine
+$mine.Solution.Projects = @((A @{ Name = 'F'; Kind = '{66A26720-8FB5-11D2-AA7E-00C04F688DDE}'; UniqueName = 'F'; ProjectItems = @((A @{ SubProject = $sproj })) }))
+$r = Invoke-Op 'scope_list' (A @{})
+Check ($r.scopes.Count -eq 1 -and $r.scopes[0].name -eq 'Axis.tcscopex' -and $r.scopes[0].project -eq 'Scope') 'scope: documents inside a solution folder are found'
+$r = Invoke-Op 'scope_record' (A @{ project = 'Scope'; item = 'Axis.tcscopex'; seconds = 1; file = 'C:\x.svdx' })
+Check ((@($meas.Log) -join '|') -eq 'show|start|stop|save C:\x.svdx' -and $r.seconds -ge 1) 'scope: start, wait, stop, save'
+$meas.Bad = $true; $meas.Log.Clear()
+Check ((Code { Invoke-Op 'scope_record' (A @{ project = 'Scope'; item = 'Axis.tcscopex'; seconds = 1; file = 'x' }) }) -ne 'NONE' -and @($meas.Log) -contains 'stop') 'scope: a failed save is an error and the recording has stopped'
+Check ((Code { Invoke-Op 'scope_record' (A @{ project = 'Scope'; item = 'None.tcscopex'; seconds = 1; file = 'x' }) }) -eq 'OBJECT_NOT_FOUND') 'scope: an unknown document'
+$script:dte = $hold[0]
+
 # The main loop itself: a failing operation answers with details and leaves silent mode off.
 $node = A @{ Name = 'N'; PathName = 'TIID^N' }
 $node | Add-Member ScriptMethod ConsumeXml { param($x) if (-not $set.SilentMode) { throw 'not silent' }; throw 'consume failed' }

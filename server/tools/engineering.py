@@ -8,7 +8,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
 import common as c
-from lib import fs, history, offline, outside, plclibs, tcobj
+from lib import fs, history, offline, outside, plclibs, tcobj, tsx
 from tools import automation
 from tools.automation import BRIDGE, T_SHORT, T_OPEN
 
@@ -49,7 +49,15 @@ def _modified(result):
 
 
 def _create(args):
-    """Create a node. XAE answers a wrong sub type with an empty node: the project is then loaded again without saving."""
+    """Create a node. XAE answers a wrong sub type with an empty node: the project is then loaded again without saving.
+    A node of this name that is there already is reported, not made twice: the answer to the first request may have been lost."""
+    try:
+        there = next((k for k in _children(args['parent']) or [] if (k.get('name') or '').lower() == args['name'].lower()), None)
+    except c.ToolError:
+        there = None
+    if there:
+        path = there.get('path') or args['parent'] + '^' + there['name']
+        raise c.ToolError('OBJECT_EXISTS', '已经有这个节点：' + path, '上一次请求可能已经成功：用 xae_tree 或 xae_item_xml 读回核对；确实要另建一个就换名字', path=path)
     try:
         return BRIDGE.call('create', args, timeout=T_EDIT)
     except c.ToolError as e:
@@ -302,7 +310,9 @@ def mapping(filter='', limit=300):
                               'owner_b': ob.get('Name') if ob is not None else None, 'var_b': ln.get('VarB')})
     f = (filter or '').lower()
     sel = [l for l in links if not f or f in json.dumps(l, ensure_ascii=False).lower()]
-    return {'total': len(links), 'matched': len(sel), 'links': sel[:limit], 'truncated': len(sel) > limit or r.get('truncated')}
+    two = tsx.two_writers([tuple(x or '' for x in l.values()) for l in links])
+    return {'total': len(links), 'matched': len(sel), 'links': sel[:limit], 'truncated': len(sel) > limit or r.get('truncated'),
+            **({'problems': [{'output': k, 'written_by': v, 'problem': '同一个输出有多个写入者，只能保留一个'} for k, v in two[:50]]} if two else {})}
 
 
 # ------------------------------------------------------------------ NC
@@ -327,7 +337,12 @@ def nc_add_axis(name, nc_task='NC-Task 1', subtype=1):
     if not axes:
         raise c.ToolError('OBJECT_NOT_FOUND', f'{tpath} 下没有 Axes 节点', '用 xae_tree 查看 NC 任务结构')
     apath = tpath + '^' + axes['name']
-    r = _create({'parent': apath, 'name': name, 'subtype': subtype, 'info': ''})
+    try:
+        r = _create({'parent': apath, 'name': name, 'subtype': subtype, 'info': ''})
+    except c.ToolError as e:
+        if e.code != 'OBJECT_EXISTS':
+            raise
+        return {'created': False, 'existing': True, 'axis_path': e.extra['path'], 'nc_task': tpath, 'nc_task_created': False, 'note': '已经有这根轴，没有重复新建'}
     r.update(nc_task=tpath, nc_task_created=created_task, axis_path=r.get('path') or apath + '^' + name,
              next='xae_item_xml(path=axis_path) 查看参数 → xae_set_values 修改；xae_link 链接驱动器和 PLC AXIS_REF')
     return _modified(r)

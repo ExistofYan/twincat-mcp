@@ -134,7 +134,8 @@ def tests(s):
     check(tree['counts'] == {'ENUM': 1, 'STRUCT': 1, 'GVL': 1, 'FUNCTION': 1, 'FUNCTION_BLOCK': 1, 'PROGRAM': 1}, 'project tree counts')
     check(tree['tasks'][0]['calls'] == ['MAIN'] and tree['tasks'][0]['cycle_ms'] == 10, 'task calls MAIN every 10 ms')
     x = call('plc_xref', project=pp, name='GVL_IO.bStart')
-    check(x['counts'].get('read') == 1 and x['hits'][0]['object'] == 'MAIN', 'xref qualified read')
+    check(x['counts'] == {'declare': 1, 'read': 1} and [(h['object'], h['kind']) for h in x['hits']] == [('GVL_IO', 'declare'), ('MAIN', 'read')],
+          'xref qualified name: where it is declared and where it is read')
     x = call('plc_xref', project=pp, name='eState')
     check(x['counts'].get('write') == 2 and x['counts'].get('declare') == 1, 'xref writes/declaration')
     x = call('plc_xref', project=pp, name='bEnable')
@@ -631,7 +632,7 @@ def main():
                 only = os.environ.get('TCMCP_SELFTEST')            # one part while working on it, for example check_v36
                 if not only:
                     tests(s)
-                for part in [only] if only else ['check_v3', 'check_v31', 'check_v32', 'check_v33', 'check_v34', 'check_v35', 'check_v36', 'check_v37', 'check_v38', 'check_v39']:
+                for part in [only] if only else ['check_v3', 'check_v31', 'check_v32', 'check_v33', 'check_v34', 'check_v35', 'check_v36', 'check_v37', 'check_v38', 'check_v39', 'check_v40', 'check_bank']:
                     importlib.import_module(part).run(sys.modules[__name__], s)
                 if only:
                     return print('\nPASS', count, 'checks of', only)

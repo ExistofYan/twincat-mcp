@@ -539,6 +539,223 @@ END_TYPE
 //--
 
 
+//== DUT E_WorkDirection
+TYPE E_WorkDirection :
+(
+    WorkDirectionNone,
+    WorkDirectionBoth,
+    WorkDirectionPositive,
+    WorkDirectionNegative
+);
+END_TYPE
+//--
+
+
+//== DUT E_SuperpositionAbortOption
+TYPE E_SuperpositionAbortOption :
+(
+    SUPERPOSITIONOPTION_ABORTATSTANDSTILL := 0,
+    SUPERPOSITIONOPTION_RESUMEAFTERSTANDSTILL,
+    SUPERPOSITIONOPTION_RESUMEAFTERMOTIONSTOP
+) UINT;
+END_TYPE
+//--
+
+
+//== DUT ST_SuperpositionOptions
+TYPE ST_SuperpositionOptions :
+STRUCT
+    AbortOption : E_SuperpositionAbortOption;
+END_STRUCT
+END_TYPE
+//--
+
+
+//== DUT MC_TouchProbeRecordedData
+TYPE MC_TouchProbeRecordedData :
+STRUCT
+    Counter : LREAL;
+    RecordedPosition : LREAL;
+    AbsolutePosition : LREAL;
+    ModuloPosition : LREAL;
+END_STRUCT
+END_TYPE
+//--
+
+
+//== DUT ST_AxisComponents
+TYPE ST_AxisComponents :
+STRUCT
+    EncoderIDs : ARRAY[1..9] OF DWORD;
+    ControllerIDs : ARRAY[1..9] OF DWORD;
+    DriveIDs : ARRAY[1..9] OF DWORD;
+END_STRUCT
+END_TYPE
+//--
+
+
+//== DUT E_DisableMode
+TYPE E_DisableMode :
+(
+    DisableModeHold := 0,
+    DisableModeReset := 1
+);
+END_TYPE
+//--
+
+
+//== DUT E_AxisPositionCorrectionMode
+TYPE E_AxisPositionCorrectionMode :
+(
+    POSITIONCORRECTION_MODE_UNLIMITED,
+    POSITIONCORRECTION_MODE_FAST,
+    POSITIONCORRECTION_MODE_FULLLENGTH
+);
+END_TYPE
+//--
+
+
+//== DUT E_SetScalingFactorMode
+TYPE E_SetScalingFactorMode :
+(
+    ENCODERSCALINGMODE_ABSOLUTE,
+    ENCODERSCALINGMODE_RELATIVE
+) UINT;
+END_TYPE
+//--
+
+
+//== DUT E_NcIoDevice
+TYPE E_NcIoDevice :
+(
+    NcIoDeviceDrive := 0,
+    NcIoDeviceEncoder := 1
+);
+END_TYPE
+//--
+
+
+//== DUT E_NcIoOutput
+TYPE E_NcIoOutput :
+(
+    NcIoOutputnCtrl1 := 0,
+    NcIoOutputnCtrl2 := 1,
+    NcIoOutputnCtrl3 := 2,
+    NcIoOutputnCtrl4 := 3,
+    NcIoOutputnCtrl5 := 4,
+    NcIoOutputnCtrl6 := 5,
+    NcIoOutputnCtrl7 := 6,
+    NcIoOutputnCtrl8 := 7,
+    NcIoOutputnDataOut1 := 8,
+    NcIoOutputnDataOut2 := 9,
+    NcIoOutputnDataOut3 := 10,
+    NcIoOutputnDataOut4 := 11,
+    NcIoOutputnDataOut5 := 12,
+    NcIoOutputnDataOut6 := 13
+);
+END_TYPE
+//--
+
+
+//== DUT E_NcIoInput
+TYPE E_NcIoInput :
+(
+    NcIoInputnState1 := 0,
+    NcIoInputnState2 := 1,
+    NcIoInputnState3 := 2,
+    NcIoInputnState4 := 3,
+    NcIoInputnState5 := 4,
+    NcIoInputnState6 := 5,
+    NcIoInputnState7 := 6,
+    NcIoInputnState8 := 7,
+    NcIoInputnDataIn1 := 8,
+    NcIoInputnDataIn2 := 9,
+    NcIoInputnDataIn3 := 10,
+    NcIoInputnDataIn4 := 11,
+    NcIoInputnDataIn5 := 12,
+    NcIoInputnDataIn6 := 13,
+    NcIoInputnDataIn7 := 14,
+    NcIoInputDcInputTime := 15,
+    NcIoInputDcOutputTime := 16
+);
+END_TYPE
+//--
+
+
+//== DUT E_GearInMultiMasterSyncMode
+TYPE E_GearInMultiMasterSyncMode :
+(
+    VELOSYNC := 0,
+    POSSYNC1 := 1,
+    POSSYNC2 := 2
+);
+END_TYPE
+//--
+
+
+//== DUT ST_PositionCompensationTableElement
+TYPE ST_PositionCompensationTableElement :
+STRUCT
+    Position : LREAL;
+    Compensation : LREAL;
+END_STRUCT
+END_TYPE
+//--
+
+
+//== DUT ST_PositionCompensationTableParameter
+TYPE ST_PositionCompensationTableParameter :
+STRUCT
+    MinPosition : LREAL;
+    MaxPosition : LREAL;
+    NoOfTableElements : UDINT;
+    Direction : E_WorkDirection := E_WorkDirection.WorkDirectionBoth;
+    Modulo : BOOL;
+END_STRUCT
+END_TYPE
+//--
+
+
+//== DUT ST_NcPositionConversionOptions
+TYPE ST_NcPositionConversionOptions :
+STRUCT
+    SubIndex : UINT;
+    CtrlMask : UINT;
+END_STRUCT
+END_TYPE
+//--
+
+
+//== DUT ST_SetEncoderScalingOptions
+TYPE ST_SetEncoderScalingOptions :
+STRUCT
+    SelectEncoderIndex : BOOL;
+    EncoderIndex : UINT;
+END_STRUCT
+END_TYPE
+//--
+
+
+//== DUT ST_ReinitializeEncoderOptions
+TYPE ST_ReinitializeEncoderOptions :
+STRUCT
+    SelectEncoderIndex : BOOL;
+    EncoderIndex : UINT;
+END_STRUCT
+END_TYPE
+//--
+
+
+//== DUT ST_GearInMultiMasterOptions
+TYPE ST_GearInMultiMasterOptions :
+STRUCT
+    AdvancedSlaveDynamics : BOOL;
+    SyncMode : E_GearInMultiMasterSyncMode;
+END_STRUCT
+END_TYPE
+//--
+
+
 //== FB AXIS_REF
 FUNCTION_BLOCK AXIS_REF
 VAR_INPUT
@@ -563,6 +780,16 @@ VAR
     _bHomed : BOOL := FALSE; _fOffset : LREAL; _nMode : DINT; _nModeWant : DINT; _nModeWait : INT;
     _fTorque : LREAL; _fTqGoal : LREAL; _fTqRamp : LREAL; _fLo : LREAL; _fHi : LREAL;
     _bExt : BOOL; _fMaxLag : LREAL := 5.0; _bLagMon : BOOL := TRUE; _nTurns : LREAL;
+    _fLagT : LREAL := 0.0; _fLag : LREAL;          // following error of a real drive, off by default: set _fLagT (s) in a test
+    _fScale : LREAL := 0.0001; _fCorr : LREAL;
+    // movement on top of the base movement: 1 MC_MoveSuperImposed, 2 phasing
+    _nSup : UDINT; _nSupKind : INT; _nSupLast : UDINT; _nSupDone : UDINT; _fSup : LREAL; _fSupGoal : LREAL; _fSupV : LREAL; _fSupA : LREAL; _fSupD : LREAL; _fSupVel : LREAL; _fSupTo : LREAL; _fSupWay : LREAL; _fPhase : LREAL;
+    // a test sets these by hand: signal at the probe input, restart of the controller, number of control loops, no drive below the axis, NC input word
+    _bProbe : BOOL; _bRestart : BOOL; _nLoops : UINT := 1; _bNoDrive : BOOL; _nNcIn : DWORD;
+    _bArmed : BOOL; _bDisarm : BOOL; _nLoop : UINT; _nNcOut : DWORD; _fMaxLagStored : LREAL := 5.0; _bLagMonStored : BOOL := TRUE; _bStatic : BOOL; _bDyn : BOOL;
+    // cam plate (Tc2_MC2_Camming): active table with offsets and scales, and the one that waits for its activation
+    _nCam : UDINT; _fCamMO : LREAL; _fCamSO : LREAL; _fCamMS : LREAL := 1.0; _fCamSS : LREAL := 1.0; _fCamM0 : LREAL; _fCamS0 : LREAL; _fCamOld : LREAL;
+    _nCamQ : UDINT; _nCamQCmd : UDINT; _nCamQMode : INT; _fCamQAt : LREAL; _fCamQMO : LREAL; _fCamQSO : LREAL; _fCamQMS : LREAL; _fCamQSS : LREAL; _nCamQStart : INT; _bCamQAuto : BOOL;
 END_VAR
 //--
 ReadStatus();
@@ -614,6 +841,7 @@ IF NOT _bInit THEN _tOld := TIME(); _bInit := TRUE; END_IF
 IF TIME() <> _tOld THEN
     _dt := TIME_TO_LREAL(TIME() - _tOld) / 1000.0;
     _tOld := TIME();
+    IF _bRestart THEN _fMaxLag := _fMaxLagStored; _bLagMon := _bLagMonStored; _bRestart := FALSE; END_IF     // only persistent values survive
     // drive: enable takes 3 cycles, a mode change 3 cycles
     IF _bPower AND _nError = 0 THEN _nOn := MIN(_nOn + 1, 3); ELSE _nOn := 0; END_IF
     _bOn := _nOn >= 3;
@@ -623,7 +851,7 @@ IF TIME() <> _tOld THEN
     END_IF
     IF NOT _bOn THEN
         IF _nKind <> 0 AND _nKind <> 4 THEN _nKind := 0; _nCmd := 0; END_IF
-        _nQ := 0; _bExt := FALSE; _fVel := 0.0; _fAcc := 0.0; _fTorque := 0.0;
+        _nQ := 0; _bExt := FALSE; _fVel := 0.0; _fAcc := 0.0; _fTorque := 0.0; _nSup := 0; _fSupVel := 0.0;
     ELSE
         _fUp := _fA * _dt; _fDn := _fD * _dt; _fStep := _fVel; _fGoal := 0.0;
         CASE _nKind OF
@@ -647,7 +875,31 @@ IF TIME() <> _tOld THEN
             ELSE _fVel := LIMIT(-_fUp, _fGoal, _fUp); END_IF
         END_IF
         IF _nKind <> 5 THEN _fPos := _fPos + _fVel * _dt; END_IF
+        _bStatic := ABS(_fVel) < 1.0E-9;
+        IF _nSup <> 0 THEN
+            IF _nSupKind = 1 AND _bStatic OR _nSupKind = 2 AND _nKind <> 4 THEN _nSup := 0; _fSupVel := 0.0;     // base movement at standstill, or no longer coupled
+            ELSE
+                _fUp := _fSupA * _dt; _fDn := _fSupD * _dt; _fSupTo := _fSupGoal - _fSup;
+                _fSupWay := MIN(_fSupV, _fDn * (SQRT(0.25 + 2.0 * ABS(_fSupTo) / (_fDn * _dt)) - 0.5), ABS(_fSupTo) / _dt);
+                IF _nSupKind = 1 AND _fSupTo < 0.0 THEN _fSupWay := MIN(_fSupWay, ABS(_fVel)); END_IF                // it can stop the axis, not turn it round
+                IF _fSupTo < 0.0 THEN _fSupWay := -_fSupWay; END_IF
+                IF _fSupVel > 0.0 THEN _fSupVel := LIMIT(_fSupVel - _fDn, _fSupWay, _fSupVel + _fUp);
+                ELSIF _fSupVel < 0.0 THEN _fSupVel := LIMIT(_fSupVel - _fUp, _fSupWay, _fSupVel + _fDn);
+                ELSE _fSupVel := LIMIT(-_fUp, _fSupWay, _fUp); END_IF
+                _fSup := _fSup + _fSupVel * _dt; _fPos := _fPos + _fSupVel * _dt;
+                IF _nKind = 1 THEN _fTarget := _fTarget + _fSupVel * _dt; END_IF
+                IF _nSupKind = 2 THEN _fPhase := _fPhase + _fSupVel * _dt; END_IF
+                IF ABS(_fSupGoal - _fSup) < 1.0E-7 AND ABS(_fSupVel) <= _fDn * 1.01 THEN
+                    IF _nSupKind = 2 THEN _fPhase := _fPhase + _fSupGoal - _fSup; END_IF
+                    _fSup := _fSupGoal; _fSupVel := 0.0; _nSupDone := _nSup; _nSup := 0;
+                END_IF
+            END_IF
+        END_IF
         _fAcc := (_fVel - _fStep) / _dt;
+        IF _fLagT > 0.0 THEN
+            _fLag := _fLag + (_fVel + _fSupVel) * _dt - _fLag * MIN(_dt / _fLagT, 1.0);
+            IF _bLagMon AND ABS(_fLag) > _fMaxLag THEN _nError := 16#4550; END_IF
+        ELSE _fLag := 0.0; END_IF
         _bReached := FALSE;
         CASE _nKind OF
             1:
@@ -666,7 +918,7 @@ IF TIME() <> _tOld THEN
         END_IF
     END_IF
 END_IF
-NcToPlc.SetPos := _fPos; NcToPlc.ActPos := _fPos; NcToPlc.SetVelo := _fVel; NcToPlc.ActVelo := _fVel; NcToPlc.SetAcc := _fAcc;
+NcToPlc.SetPos := _fPos; NcToPlc.ActPos := _fPos - _fLag; NcToPlc.PosDiff := _fLag; NcToPlc.SetVelo := _fVel + _fSupVel; NcToPlc.ActVelo := _fVel + _fSupVel; NcToPlc.SetAcc := _fAcc;
 NcToPlc.TargetPos := _fTarget; NcToPlc.SetTorque := _fTorque; NcToPlc.ActTorque := _fTorque; NcToPlc.ErrorCode := _nError;
 _nTurns := LINT_TO_LREAL(LREAL_TO_LINT(_fPos / 360.0 - 0.5));
 NcToPlc.ModuloActPos := _fPos - 360.0 * _nTurns; NcToPlc.ModuloSetPos := NcToPlc.ModuloActPos;
@@ -692,6 +944,20 @@ ELSE
     _nQ := 0; _nCmd := _nLast; _nKind := nKind; _fTarget := fTarget; _fV := fV; _fA := fA; _fD := fD; _fEnd := fEnd; _bPass := bPass; _bReached := FALSE;
 END_IF
 _Start := _nLast;
+
+//== METHOD AXIS_REF._Add
+METHOD _Add : UDINT
+VAR_INPUT
+    nKind : INT; fWay : LREAL; fV : LREAL; fA : LREAL; fD : LREAL;
+END_VAR
+//--
+_Add := 0;
+IF NOT _bOn OR _nError <> 0 OR _bLock THEN RETURN; END_IF
+IF fA <= 0.0 THEN fA := 1000.0; END_IF
+IF fD <= 0.0 THEN fD := 1000.0; END_IF
+_nSupLast := _nSupLast + 1; _nSup := _nSupLast; _nSupKind := nKind;
+_fSup := 0.0; _fSupGoal := fWay; _fSupV := fV; _fSupA := fA; _fSupD := fD;
+_Add := _nSup;
 
 //== FB MC_MoveAbsolute
 FUNCTION_BLOCK MC_MoveAbsolute
@@ -725,7 +991,7 @@ IF Execute AND NOT _e AND NOT Busy THEN
     Done := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorID := 0;
     
     _n := 0;
-    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4241;
+    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4221;
     ELSE _n := Axis._Start(1, Position, Velocity, Acceleration, Deceleration, 0.0, FALSE, BufferMode <> MC_BufferMode.MC_Aborting); END_IF
     IF _n = 0 AND NOT Error THEN Error := TRUE; ErrorID := 16#4225; END_IF
     Busy := NOT Error;
@@ -772,7 +1038,7 @@ IF Execute AND NOT _e AND NOT Busy THEN
     Done := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorID := 0;
     
     _n := 0;
-    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4241;
+    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4221;
     ELSE _n := Axis._Start(1, Axis._fPos + Distance, Velocity, Acceleration, Deceleration, 0.0, FALSE, BufferMode <> MC_BufferMode.MC_Aborting); END_IF
     IF _n = 0 AND NOT Error THEN Error := TRUE; ErrorID := 16#4225; END_IF
     Busy := NOT Error;
@@ -819,7 +1085,7 @@ IF Execute AND NOT _e AND NOT Busy THEN
     Done := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorID := 0;
     IF Axis._nKind = 1 THEN _f := Axis._fTarget; ELSE _f := Axis._fPos; END_IF
     _n := 0;
-    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4241;
+    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4221;
     ELSE _n := Axis._Start(1, _f + Distance, Velocity, Acceleration, Deceleration, 0.0, FALSE, BufferMode <> MC_BufferMode.MC_Aborting); END_IF
     IF _n = 0 AND NOT Error THEN Error := TRUE; ErrorID := 16#4225; END_IF
     Busy := NOT Error;
@@ -870,7 +1136,7 @@ IF Execute AND NOT _e AND NOT Busy THEN
     ELSIF Direction = MC_Direction.MC_Negative_Direction AND _f > 1.0E-6 THEN _f := _f - 360.0;
     ELSIF Direction = MC_Direction.MC_Shortest_Way THEN IF _f > 180.0 THEN _f := _f - 360.0; ELSIF _f < -180.0 THEN _f := _f + 360.0; END_IF END_IF
     _n := 0;
-    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4241;
+    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4221;
     ELSE _n := Axis._Start(1, Axis._fPos + _f, Velocity, Acceleration, Deceleration, 0.0, FALSE, BufferMode <> MC_BufferMode.MC_Aborting); END_IF
     IF _n = 0 AND NOT Error THEN Error := TRUE; ErrorID := 16#4225; END_IF
     Busy := NOT Error;
@@ -917,7 +1183,7 @@ IF Execute AND NOT _e AND NOT Busy THEN
     InVelocity := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorID := 0;
     _f := Velocity; IF Direction = MC_Direction.MC_Negative_Direction OR (Direction = MC_Direction.MC_Current_Direction AND Axis._fVel < 0.0) THEN _f := -_f; END_IF
     _n := 0;
-    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4241;
+    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4221;
     ELSE _n := Axis._Start(2, 0.0, _f, Acceleration, Deceleration, 0.0, FALSE, BufferMode <> MC_BufferMode.MC_Aborting); END_IF
     IF _n = 0 AND NOT Error THEN Error := TRUE; ErrorID := 16#4225; END_IF
     Busy := NOT Error;
@@ -965,7 +1231,7 @@ IF Execute AND NOT _e AND NOT Busy THEN
     InEndVelocity := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorID := 0;
     
     _n := 0;
-    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4241;
+    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4221;
     ELSE _n := Axis._Start(1, Position, Velocity, Acceleration, Deceleration, EndVelocity, TRUE, BufferMode <> MC_BufferMode.MC_Aborting); END_IF
     IF _n = 0 AND NOT Error THEN Error := TRUE; ErrorID := 16#4225; END_IF
     Busy := NOT Error;
@@ -1013,7 +1279,7 @@ IF Execute AND NOT _e AND NOT Busy THEN
     InEndVelocity := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorID := 0;
     
     _n := 0;
-    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4241;
+    IF Velocity <= 0.0 THEN Error := TRUE; ErrorID := 16#4221;
     ELSE _n := Axis._Start(1, Axis._fPos + Distance, Velocity, Acceleration, Deceleration, EndVelocity, TRUE, BufferMode <> MC_BufferMode.MC_Aborting); END_IF
     IF _n = 0 AND NOT Error THEN Error := TRUE; ErrorID := 16#4225; END_IF
     Busy := NOT Error;
@@ -1057,7 +1323,7 @@ IF Execute AND NOT _e AND NOT Busy THEN
     Done := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorID := 0;
     IF Axis._nModeWant = 1 THEN Axis._nModeWant := 0; END_IF
     _n := 0;
-    IF FALSE THEN Error := TRUE; ErrorID := 16#4241;
+    IF FALSE THEN Error := TRUE; ErrorID := 16#4221;
     ELSE _n := Axis._Start(3, Axis._fPos, 0.0, 0.0, Deceleration, 0.0, FALSE, BufferMode <> MC_BufferMode.MC_Aborting); END_IF
     IF _n = 0 AND NOT Error THEN Error := TRUE; ErrorID := 16#4225; END_IF
     Busy := NOT Error;
@@ -1338,18 +1604,38 @@ VAR_OUTPUT
 END_VAR
 VAR
     _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+    _k : LREAL; _tMax : LREAL; _fStart : LREAL;
 END_VAR
 //--
 Axis._Tick();
-IF Execute AND NOT _e THEN Busy := TRUE; Done := FALSE; Error := FALSE; ErrorID := 0; _n := 0;
-ELSIF Busy THEN
-    _n := _n + 1;
-    IF _n >= 2 THEN
-        Busy := FALSE; Done := TRUE;
-        Error := TRUE; ErrorID := 16#EEEE;
-        IF Error THEN Done := FALSE; END_IF
+IF Execute AND NOT _e AND NOT Busy THEN
+    Done := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorID := 0; Warning := FALSE; WarningID := 0;
+    ActualAcceleration := SEL(Acceleration > 0.0, 1000.0, Acceleration); ActualDeceleration := SEL(Deceleration > 0.0, 1000.0, Deceleration);
+    _k := (1.0 / ActualAcceleration + 1.0 / ActualDeceleration) / 2.0;
+    IF Mode = E_SuperpositionMode.SUPERPOSITIONMODE_ACCREDUCTION_ADDITIVEMOTION OR Mode = E_SuperpositionMode.SUPERPOSITIONMODE_ACCREDUCTION_LIMITEDMOTION OR Options.AbortOption <> E_SuperpositionAbortOption.SUPERPOSITIONOPTION_ABORTATSTANDSTILL THEN Error := TRUE; ErrorID := 16#EEEE;
+    ELSIF VelocityDiff <= 0.0 OR VelocityProcess <= 0.0 OR Length <= 0.0 THEN Error := TRUE; ErrorID := 16#4B06;
+    ELSE
+        // time while the axis covers Length; with a limited movement the added distance is part of Length
+        IF Mode = E_SuperpositionMode.SUPERPOSITIONMODE_VELOREDUCTION_LIMITEDMOTION OR Mode = E_SuperpositionMode.SUPERPOSITIONMODE_LENGTHREDUCTION_LIMITEDMOTION THEN _tMax := MAX(Length - Distance, 0.0) / VelocityProcess; ELSE _tMax := Length / VelocityProcess; END_IF
+        _f := _tMax * _tMax - 4.0 * _k * ABS(Distance);
+        IF _f >= 0.0 THEN ActualVelocityDiff := (_tMax - SQRT(_f)) / (2.0 * _k); ELSE ActualVelocityDiff := _tMax / (2.0 * _k); END_IF
+        ActualDistance := Distance;
+        IF _f < 0.0 OR ActualVelocityDiff > VelocityDiff THEN                            // not enough length: as far as it gets
+            ActualVelocityDiff := MIN(ActualVelocityDiff, VelocityDiff);
+            ActualDistance := ActualVelocityDiff * _tMax - _k * ActualVelocityDiff * ActualVelocityDiff;
+            IF Distance < 0.0 THEN ActualDistance := -ActualDistance; END_IF
+            Warning := TRUE; WarningID := 16#4243;
+        ELSIF Mode = E_SuperpositionMode.SUPERPOSITIONMODE_LENGTHREDUCTION_ADDITIVEMOTION OR Mode = E_SuperpositionMode.SUPERPOSITIONMODE_LENGTHREDUCTION_LIMITEDMOTION THEN ActualVelocityDiff := VelocityDiff; END_IF
+        _fStart := Axis._fPos;
+        _n := Axis._Add(1, ActualDistance, ActualVelocityDiff, ActualAcceleration, ActualDeceleration);
+        IF _n = 0 THEN Error := TRUE; ErrorID := 16#4225; END_IF
     END_IF
-ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
+    Busy := NOT Error;
+ELSIF NOT Execute AND NOT Busy THEN Done := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorID := 0; Warning := FALSE; WarningID := 0; END_IF
+IF Busy THEN
+    Active := Axis._nSup = _n; Done := Axis._nSupDone = _n; ActualLength := ABS(Axis._fPos - _fStart);
+    IF NOT Active THEN Busy := FALSE; CommandAborted := NOT Done; END_IF
+END_IF
 _e := Execute;
 
 //== FB MC_AbortSuperposition
@@ -1376,7 +1662,7 @@ ELSIF Busy THEN
     _n := _n + 1;
     IF _n >= 2 THEN
         Busy := FALSE; Done := TRUE;
-        Error := TRUE; ErrorID := 16#EEEE;
+        IF Axis._nSupKind = 1 THEN Axis._nSup := 0; Axis._fSupVel := 0.0; END_IF
         IF Error THEN Done := FALSE; END_IF
     END_IF
 ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
@@ -1472,7 +1758,7 @@ ELSIF Busy THEN
     _n := _n + 1;
     IF _n >= 2 THEN
         Busy := FALSE; Done := TRUE;
-        Error := TRUE; ErrorID := 16#EEEE;
+        IF ParameterNumber = MC_AxisParameter.AxisMaxPosLagValue THEN Axis._fMaxLag := Value; Axis._fMaxLagStored := Value; ELSE Error := TRUE; ErrorID := 16#EEEE; END_IF
         IF Error THEN Done := FALSE; END_IF
     END_IF
 ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
@@ -1504,7 +1790,7 @@ ELSIF Busy THEN
     _n := _n + 1;
     IF _n >= 2 THEN
         Busy := FALSE; Done := TRUE;
-        Error := TRUE; ErrorID := 16#EEEE;
+        IF ParameterNumber = MC_AxisParameter.AxisEnPositionLagMonitoring THEN Axis._bLagMon := Value; Axis._bLagMonStored := Value; ELSE Error := TRUE; ErrorID := 16#EEEE; END_IF
         IF Error THEN Done := FALSE; END_IF
     END_IF
 ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
@@ -1566,7 +1852,7 @@ ELSIF Busy THEN
     _n := _n + 1;
     IF _n >= 2 THEN
         Busy := FALSE; Done := TRUE;
-        Error := TRUE; ErrorID := 16#EEEE;
+        AxisComponents.EncoderIDs[1] := 1; AxisComponents.ControllerIDs[1] := 1; IF Axis._bNoDrive THEN AxisComponents.DriveIDs[1] := 0; ELSE AxisComponents.DriveIDs[1] := 1; END_IF
         IF Error THEN Done := FALSE; END_IF
     END_IF
 ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
@@ -1597,7 +1883,7 @@ ELSIF Busy THEN
     _n := _n + 1;
     IF _n >= 2 THEN
         Busy := FALSE; Done := TRUE;
-        Error := TRUE; ErrorID := 16#EEEE;
+        IF Axis._bNoDrive THEN Error := TRUE; ErrorID := 16#4B06; ELSE DriveAddress.NcAxisId := 1; DriveAddress.NcDriveId := 1; DriveAddress.NcEncoderId := 1; DriveAddress.Channel := 0; Axis.DriveAddress := DriveAddress; END_IF
         IF Error THEN Done := FALSE; END_IF
     END_IF
 ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
@@ -1626,19 +1912,27 @@ VAR_OUTPUT
 END_VAR
 VAR
     _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+    _wOld : BOOL;
 END_VAR
 //--
 Axis._Tick();
-IF Execute AND NOT _e THEN Busy := TRUE; Done := FALSE; Error := FALSE; ErrorID := 0; _n := 0;
+IF TriggerInput.TouchProbe = E_TouchProbe.PlcEvent THEN _w := TriggerInput.PlcEvent; ELSE _w := Axis._bProbe XOR TriggerInput.Edge = E_SignalEdge.FallingEdge; END_IF
+IF Execute AND NOT _e AND NOT Busy THEN
+    Done := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorId := 0;
+    IF Axis._bArmed THEN Error := TRUE; ErrorId := 16#4B06;                     // a cycle is still running, abort it first
+    ELSIF TriggerInput.Mode = E_TouchProbeMode.TOUCHPROBEMODE_CONTINOUS THEN Error := TRUE; ErrorId := 16#EEEE;
+    ELSE Busy := TRUE; Axis._bArmed := TRUE; Axis._bDisarm := FALSE; END_IF
 ELSIF Busy THEN
-    _n := _n + 1;
-    IF _n >= 2 THEN
-        Busy := FALSE; Done := TRUE;
-        Error := TRUE; ErrorID := 16#EEEE;
-        IF Error THEN Done := FALSE; END_IF
+    IF Axis._bDisarm THEN Busy := FALSE; CommandAborted := TRUE; Axis._bArmed := FALSE; Axis._bDisarm := FALSE;
+    ELSIF _w AND NOT _wOld THEN
+        IF TriggerInput.ModuloPositions THEN _f := Axis.NcToPlc.ModuloActPos; ELSE _f := Axis.NcToPlc.ActPos; END_IF
+        IF NOT WindowOnly OR _f >= FirstPosition AND _f <= LastPosition THEN
+            RecordedPosition := _f; RecordedData.Counter := 1.0; RecordedData.RecordedPosition := _f; RecordedData.AbsolutePosition := Axis.NcToPlc.ActPos; RecordedData.ModuloPosition := Axis.NcToPlc.ModuloActPos;
+            Busy := FALSE; Done := TRUE; Axis._bArmed := FALSE;
+        END_IF
     END_IF
-ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
-_e := Execute;
+ELSIF NOT Execute THEN Done := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorId := 0; END_IF
+_wOld := _w; _e := Execute;
 
 //== FB MC_AbortTrigger
 FUNCTION_BLOCK MC_AbortTrigger
@@ -1665,7 +1959,7 @@ ELSIF Busy THEN
     _n := _n + 1;
     IF _n >= 2 THEN
         Busy := FALSE; Done := TRUE;
-        Error := TRUE; ErrorID := 16#EEEE;
+        IF Axis._bArmed THEN Axis._bDisarm := TRUE; END_IF
         IF Error THEN Done := FALSE; END_IF
     END_IF
 ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
@@ -1699,7 +1993,7 @@ ELSIF Busy THEN
     _n := _n + 1;
     IF _n >= 2 THEN
         Busy := FALSE; Done := TRUE;
-        Error := TRUE; ErrorID := 16#EEEE;
+        IF EncoderIndex >= Axis._nLoops THEN Error := TRUE; ErrorID := 16#4B06; ELSE Axis._nLoop := EncoderIndex; END_IF
         IF Error THEN Done := FALSE; END_IF
     END_IF
 ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
@@ -2126,7 +2420,7 @@ END_VAR
 Master._Tick();
 Slave._Tick();
 IF Execute AND NOT _e THEN CommandAborted := FALSE; Error := FALSE; ErrorID := 0;
-IF NOT Slave._bOn THEN Error := TRUE; ErrorID := 16#4225; ELSE Slave._nLast := Slave._nLast + 1; _n := Slave._nLast; Slave._nCmd := _n; Slave._nKind := 4; Slave._fRatio := RatioNumerator / UINT_TO_LREAL(MAX(RatioDenominator, 1)); Busy := TRUE; END_IF
+IF NOT Slave._bOn THEN Error := TRUE; ErrorID := 16#4225; ELSE Slave._nLast := Slave._nLast + 1; _n := Slave._nLast; Slave._nCmd := _n; Slave._nKind := 4; Slave._fPhase := 0.0; Slave._bDyn := FALSE; Slave._fRatio := RatioNumerator / UINT_TO_LREAL(MAX(RatioDenominator, 1)); Busy := TRUE; END_IF
 ELSIF NOT Execute THEN Error := FALSE; ErrorID := 0; CommandAborted := FALSE; END_IF
 IF Busy THEN
     IF Slave._nCmd <> _n OR Slave._nKind <> 4 THEN Busy := FALSE; CommandAborted := TRUE; ELSE Slave._fMVel := Master._fVel;  END_IF
@@ -2164,7 +2458,7 @@ END_VAR
 Master._Tick();
 Slave._Tick();
 IF Enable AND NOT _e THEN CommandAborted := FALSE; Error := FALSE; ErrorID := 0;
-IF NOT Slave._bOn THEN Error := TRUE; ErrorID := 16#4225; ELSE Slave._nLast := Slave._nLast + 1; _n := Slave._nLast; Slave._nCmd := _n; Slave._nKind := 4; Slave._fRatio := GearRatio; Busy := TRUE; END_IF
+IF NOT Slave._bOn THEN Error := TRUE; ErrorID := 16#4225; ELSE Slave._nLast := Slave._nLast + 1; _n := Slave._nLast; Slave._nCmd := _n; Slave._nKind := 4; Slave._fPhase := 0.0; Slave._bDyn := TRUE; Slave._fRatio := GearRatio; Busy := TRUE; END_IF
 ELSIF NOT Enable THEN Error := FALSE; ErrorID := 0; CommandAborted := FALSE; END_IF
 IF Busy THEN
     IF Slave._nCmd <> _n OR Slave._nKind <> 4 THEN Busy := FALSE; CommandAborted := TRUE; ELSE Slave._fMVel := Master._fVel; IF Enable THEN Slave._fRatio := GearRatio; END_IF END_IF
@@ -2231,18 +2525,24 @@ VAR_OUTPUT
 END_VAR
 VAR
     _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+    _bUpdate : BOOL; _fWant : LREAL; _fFrom : LREAL;
 END_VAR
 //--
 Slave._Tick();
-IF Execute AND NOT _e THEN Busy := TRUE; Done := FALSE; Error := FALSE; ErrorID := 0; _n := 0;
-ELSIF Busy THEN
-    _n := _n + 1;
-    IF _n >= 2 THEN
-        Busy := FALSE; Done := TRUE;
-        Error := TRUE; ErrorID := 16#EEEE;
-        IF Error THEN Done := FALSE; END_IF
-    END_IF
-ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
+IF Execute AND NOT _e AND NOT Busy OR Busy AND _bUpdate AND PhaseShift <> _fWant THEN
+    IF NOT Busy THEN _bUpdate := ContinuousUpdate; _fFrom := Slave._fPhase; END_IF
+    Done := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorID := 0; _fWant := PhaseShift;
+    IF Slave._nKind <> 4 THEN Error := TRUE; ErrorID := 16#4225;                // not coupled
+    ELSIF Slave._bDyn THEN Error := TRUE; ErrorID := 16#4B06;                    // not possible with MC_GearInDyn
+    ELSIF Velocity < 0.01 THEN Error := TRUE; ErrorID := 16#4221;
+    ELSE _n := Slave._Add(2, PhaseShift - Slave._fPhase, Velocity, Acceleration, Deceleration); IF _n = 0 THEN Error := TRUE; ErrorID := 16#4225; END_IF END_IF
+    Busy := NOT Error;
+ELSIF NOT Execute AND NOT Busy THEN Done := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorID := 0; END_IF
+IF Busy THEN
+    Active := Slave._nSup = _n; Done := Slave._nSupDone = _n;
+    AbsolutePhaseShift := Slave._fPhase;
+    IF NOT Active THEN Busy := FALSE; CommandAborted := NOT Done; END_IF
+END_IF
 _e := Execute;
 
 //== FB MC_PhasingRelative
@@ -2273,18 +2573,24 @@ VAR_OUTPUT
 END_VAR
 VAR
     _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+    _bUpdate : BOOL; _fWant : LREAL; _fFrom : LREAL;
 END_VAR
 //--
 Slave._Tick();
-IF Execute AND NOT _e THEN Busy := TRUE; Done := FALSE; Error := FALSE; ErrorID := 0; _n := 0;
-ELSIF Busy THEN
-    _n := _n + 1;
-    IF _n >= 2 THEN
-        Busy := FALSE; Done := TRUE;
-        Error := TRUE; ErrorID := 16#EEEE;
-        IF Error THEN Done := FALSE; END_IF
-    END_IF
-ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
+IF Execute AND NOT _e AND NOT Busy OR Busy AND _bUpdate AND PhaseShift <> _fWant THEN
+    IF NOT Busy THEN _bUpdate := ContinuousUpdate; _fFrom := Slave._fPhase; END_IF
+    Done := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorID := 0; _fWant := PhaseShift;
+    IF Slave._nKind <> 4 THEN Error := TRUE; ErrorID := 16#4225;                // not coupled
+    ELSIF Slave._bDyn THEN Error := TRUE; ErrorID := 16#4B06;                    // not possible with MC_GearInDyn
+    ELSIF Velocity < 0.01 THEN Error := TRUE; ErrorID := 16#4221;
+    ELSE _n := Slave._Add(2, PhaseShift - (Slave._fPhase - _fFrom), Velocity, Acceleration, Deceleration); IF _n = 0 THEN Error := TRUE; ErrorID := 16#4225; END_IF END_IF
+    Busy := NOT Error;
+ELSIF NOT Execute AND NOT Busy THEN Done := FALSE; CommandAborted := FALSE; Error := FALSE; ErrorID := 0; END_IF
+IF Busy THEN
+    Active := Slave._nSup = _n; Done := Slave._nSupDone = _n;
+    CoveredPhaseShift := Slave._fPhase - _fFrom;
+    IF NOT Active THEN Busy := FALSE; CommandAborted := NOT Done; END_IF
+END_IF
 _e := Execute;
 
 //== FB MC_HaltPhasing
@@ -2318,11 +2624,438 @@ ELSIF Busy THEN
     _n := _n + 1;
     IF _n >= 2 THEN
         Busy := FALSE; Done := TRUE;
+        IF Slave._nSupKind = 2 THEN Slave._nSup := 0; Slave._fSupVel := 0.0; END_IF
+        IF Error THEN Done := FALSE; END_IF
+    END_IF
+ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
+_e := Execute;
+
+//== FB MC_BacklashCompensation
+FUNCTION_BLOCK MC_BacklashCompensation
+VAR_INPUT
+    Enable : BOOL;
+    Backlash : LREAL;
+    CompensationInPositiveDirection : BOOL;
+    Ramp : LREAL;
+    DisableMode : E_DisableMode;
+    Options : ST_BacklashCompensationOptions;
+END_VAR
+VAR_IN_OUT
+    Axis : AXIS_REF;
+END_VAR
+VAR_OUTPUT
+    Enabled : BOOL;
+    Busy : BOOL;
+    Error : BOOL;
+    ErrorID : UDINT;
+    CurrentBacklash : LREAL;
+    Limiting : BOOL;
+END_VAR
+VAR
+    _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+END_VAR
+//--
+Axis._Tick();
+Error := Enable AND Backlash < 0.0; IF Error THEN ErrorID := 16#4B06; ELSE ErrorID := 0; END_IF
+Enabled := Enable AND NOT Error; Busy := Enabled;
+// the correction is applied in one direction of travel only and stays when the axis stands still
+IF Enabled THEN
+    IF Axis._fVel > 1.0E-6 THEN _f := SEL(CompensationInPositiveDirection, 0.0, Backlash);
+    ELSIF Axis._fVel < -1.0E-6 THEN _f := SEL(CompensationInPositiveDirection, -Backlash, 0.0); END_IF
+ELSIF DisableMode = E_DisableMode.DisableModeReset THEN _f := 0.0; END_IF
+Limiting := Enabled AND ABS(_f - CurrentBacklash) > 1.0E-9;
+IF Limiting AND Ramp > 0.0 THEN CurrentBacklash := CurrentBacklash + LIMIT(-Ramp * Axis._dt, _f - CurrentBacklash, Ramp * Axis._dt); ELSE CurrentBacklash := _f; END_IF
+Limiting := Enabled AND ABS(_f - CurrentBacklash) > 1.0E-9;
+
+//== FB MC_TableBasedPositionCompensation
+FUNCTION_BLOCK MC_TableBasedPositionCompensation
+VAR_INPUT
+    Enable : BOOL;
+    pTable : POINTER TO ST_PositionCompensationTableElement;
+    TableSize : UDINT;
+    TableParameter : ST_PositionCompensationTableParameter;
+    Ramp : LREAL;
+    DisableMode : E_DisableMode;
+    Options : ST_PositionCompensationOptions;
+END_VAR
+VAR_IN_OUT
+    Axis : AXIS_REF;
+END_VAR
+VAR_OUTPUT
+    Enabled : BOOL;
+    Busy : BOOL;
+    Error : BOOL;
+    ErrorID : UDINT;
+    CurrentCorrection : LREAL;
+    Limiting : BOOL;
+END_VAR
+VAR
+    _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+END_VAR
+//--
+Axis._Tick();
+Error := Enable AND (pTable = 0 OR TableParameter.NoOfTableElements < 2 OR TableParameter.MaxPosition <= TableParameter.MinPosition OR TableSize < TableParameter.NoOfTableElements * 16);
+IF Error THEN ErrorID := 16#4B06; ELSE ErrorID := 0; END_IF
+Enabled := Enable AND NOT Error; Busy := Enabled;
+IF Enabled THEN
+    // equidistant table, linear between two entries, no correction outside of it
+    _f := (Axis._fPos - TableParameter.MinPosition) / (TableParameter.MaxPosition - TableParameter.MinPosition) * UDINT_TO_LREAL(TableParameter.NoOfTableElements - 1);
+    IF _f < 0.0 OR _f > UDINT_TO_LREAL(TableParameter.NoOfTableElements - 1) THEN _f := 0.0;
+    ELSE
+        _n := MIN(LREAL_TO_UDINT(_f - 0.5), TableParameter.NoOfTableElements - 2);
+        _f := pTable[_n].Compensation + (pTable[_n + 1].Compensation - pTable[_n].Compensation) * (_f - UDINT_TO_LREAL(_n));
+    END_IF
+    IF TableParameter.Direction = E_WorkDirection.WorkDirectionNone OR (TableParameter.Direction = E_WorkDirection.WorkDirectionPositive AND Axis._fVel < -1.0E-6)
+        OR (TableParameter.Direction = E_WorkDirection.WorkDirectionNegative AND Axis._fVel > 1.0E-6) THEN _f := 0.0; END_IF
+ELSIF DisableMode = E_DisableMode.DisableModeReset THEN _f := 0.0; ELSE _f := CurrentCorrection; END_IF
+Limiting := Enabled AND ABS(_f - CurrentCorrection) > 1.0E-9;
+IF Limiting AND Ramp > 0.0 THEN CurrentCorrection := CurrentCorrection + LIMIT(-Ramp * Axis._dt, _f - CurrentCorrection, Ramp * Axis._dt); ELSE CurrentCorrection := _f; END_IF
+Limiting := Enabled AND ABS(_f - CurrentCorrection) > 1.0E-9;
+
+//== FB MC_PositionCorrectionLimiter
+FUNCTION_BLOCK MC_PositionCorrectionLimiter
+VAR_INPUT
+    Enable : BOOL;
+    PositionCorrectionValue : LREAL;
+    CorrectionMode : E_AxisPositionCorrectionMode;
+    Acceleration : LREAL;
+    CorrectionLength : LREAL;
+END_VAR
+VAR_IN_OUT
+    Axis : AXIS_REF;
+END_VAR
+VAR_OUTPUT
+    Busy : BOOL;
+    Error : BOOL;
+    ErrorID : UDINT;
+    Limiting : BOOL;
+END_VAR
+VAR
+    _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+END_VAR
+//--
+Axis._Tick();
+Error := FALSE; ErrorID := 0; Busy := Enable;
+IF Enable THEN
+    CASE CorrectionMode OF
+        E_AxisPositionCorrectionMode.POSITIONCORRECTION_MODE_UNLIMITED: Axis._fCorr := PositionCorrectionValue;
+        E_AxisPositionCorrectionMode.POSITIONCORRECTION_MODE_FAST:
+            IF Acceleration > 0.0 THEN _f := Acceleration * Axis._dt * Axis._dt; Axis._fCorr := Axis._fCorr + LIMIT(-_f, PositionCorrectionValue - Axis._fCorr, _f); ELSE Error := TRUE; ErrorID := 16#4B06; END_IF
+        E_AxisPositionCorrectionMode.POSITIONCORRECTION_MODE_FULLLENGTH:
+            // spread over the travelled way
+            IF CorrectionLength > 0.0 THEN
+                _f := ABS(Axis._fVel) * Axis._dt / CorrectionLength * MAX(ABS(PositionCorrectionValue), 1.0E-9);
+                Axis._fCorr := Axis._fCorr + LIMIT(-_f, PositionCorrectionValue - Axis._fCorr, _f);
+            ELSE Error := TRUE; ErrorID := 16#4B06; END_IF
+    END_CASE
+END_IF
+Busy := Enable AND NOT Error;
+Limiting := Busy AND ABS(PositionCorrectionValue - Axis._fCorr) > 1.0E-9;
+
+//== FB MC_OverrideFilter
+FUNCTION_BLOCK MC_OverrideFilter
+VAR_INPUT
+    OverrideValueRaw : DINT;
+    LowerOverrideThreshold : DINT := 0;
+    UpperOverrideThreshold : DINT := 32767;
+    OverrideSteps : UDINT := 200;
+    OverrideRecoveryTime : TIME := T#150MS;
+END_VAR
+VAR_OUTPUT
+    OverrideValueFiltered : DWORD;
+    OverridePercentFiltered : LREAL;
+    Error : BOOL;
+    ErrorID : UDINT;
+END_VAR
+VAR
+    _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL; _nWant : UDINT; _nNow : UDINT; _tStart : TIME;
+END_VAR
+//--
+Error := OverrideSteps <= 1 OR LowerOverrideThreshold >= UpperOverrideThreshold;
+IF Error THEN ErrorID := 16#4B06; ELSE
+    ErrorID := 0;
+    _f := DINT_TO_LREAL(LIMIT(LowerOverrideThreshold, OverrideValueRaw, UpperOverrideThreshold) - LowerOverrideThreshold) / DINT_TO_LREAL(UpperOverrideThreshold - LowerOverrideThreshold);
+    _n := LREAL_TO_UDINT(_f * UDINT_TO_LREAL(OverrideSteps));       // the step the raw value is in
+    IF _n <> _nWant THEN _nWant := _n; _tStart := TIME(); END_IF
+    IF _nWant <> _nNow AND (TIME() - _tStart >= OverrideRecoveryTime OR _nWant = 0 OR _nWant = OverrideSteps) THEN _nNow := _nWant; END_IF
+    OverridePercentFiltered := UDINT_TO_LREAL(_nNow) * 100.0 / UDINT_TO_LREAL(OverrideSteps);
+    OverrideValueFiltered := LREAL_TO_DWORD(OverridePercentFiltered * 10000.0);
+END_IF
+
+//== FB MC_ConvertIncPosToPos
+FUNCTION_BLOCK MC_ConvertIncPosToPos
+VAR_INPUT
+    Axis : AXIS_REF;
+    IncPos : UDINT;
+    Options : ST_NcPositionConversionOptions;
+END_VAR
+VAR_OUTPUT
+    Valid : BOOL;
+    Position : LREAL;
+    Error : BOOL;
+    ErrorID : UDINT;
+END_VAR
+VAR
+    _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+END_VAR
+//--
+Valid := Axis._fScale > 0.0; Error := NOT Valid;
+IF Valid THEN Position := UDINT_TO_LREAL(IncPos) * Axis._fScale; ErrorID := 0; ELSE ErrorID := 16#4B06; END_IF
+
+//== FB MC_ConvertPosToIncPos
+FUNCTION_BLOCK MC_ConvertPosToIncPos
+VAR_INPUT
+    Axis : AXIS_REF;
+    Position : LREAL;
+    Options : ST_NcPositionConversionOptions;
+END_VAR
+VAR_OUTPUT
+    Valid : BOOL;
+    IncPos : UDINT;
+    Error : BOOL;
+    ErrorID : UDINT;
+END_VAR
+VAR
+    _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+END_VAR
+//--
+Valid := Axis._fScale > 0.0 AND Position >= 0.0 AND Position / MAX(Axis._fScale, 1.0E-12) <= 4294967295.0; Error := NOT Valid;
+IF Valid THEN IncPos := LREAL_TO_UDINT(Position / Axis._fScale); ErrorID := 0; ELSE ErrorID := 16#4B06; END_IF
+
+//== FUNCTION MC_SetAcceptBlockedDriveSignal
+FUNCTION MC_SetAcceptBlockedDriveSignal : BOOL
+VAR_INPUT
+    Enable : BOOL;
+END_VAR
+VAR_IN_OUT
+    Axis : AXIS_REF;
+END_VAR
+//--
+Axis.PlcToNc.ControlDWord.AcceptBlockedDrive := Enable;
+MC_SetAcceptBlockedDriveSignal := Enable;
+
+//== FB MC_SetEncoderScalingFactor
+FUNCTION_BLOCK MC_SetEncoderScalingFactor
+VAR_INPUT
+    Execute : BOOL;
+    ScalingFactor : LREAL;
+    Mode : E_SetScalingFactorMode;
+    Options : ST_SetEncoderScalingOptions;
+END_VAR
+VAR_IN_OUT
+    Axis : AXIS_REF;
+END_VAR
+VAR_OUTPUT
+    Done : BOOL;
+    Busy : BOOL;
+    Error : BOOL;
+    ErrorID : UDINT;
+END_VAR
+VAR
+    _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+END_VAR
+//--
+Axis._Tick();
+IF Execute AND NOT _e THEN Busy := TRUE; Done := FALSE; Error := FALSE; ErrorID := 0; _n := 0;
+ELSIF Busy THEN
+    _n := _n + 1;
+    IF _n >= 2 THEN
+        Busy := FALSE; Done := TRUE;
+        IF ScalingFactor <= 0.0 THEN Error := TRUE; ErrorID := 16#4B06;
+        ELSIF Mode = E_SetScalingFactorMode.ENCODERSCALINGMODE_ABSOLUTE THEN Axis._fScale := ScalingFactor; ELSE Axis._fScale := Axis._fScale * ScalingFactor; END_IF
+        IF Error THEN Done := FALSE; END_IF
+    END_IF
+ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
+_e := Execute;
+
+//== FB MC_WriteNcIoOutput
+FUNCTION_BLOCK MC_WriteNcIoOutput
+VAR_INPUT
+    Execute : BOOL;
+    Device : E_NcIoDevice := E_NcIoDevice.NcIoDeviceDrive;
+    NcIoOutput : E_NcIoOutput := E_NcIoOutput.NcIoOutputnCtrl1;
+    BitSelectMask : DWORD := 0;
+    BitValues : DWORD;
+END_VAR
+VAR_IN_OUT
+    Axis : AXIS_REF;
+END_VAR
+VAR_OUTPUT
+    Done : BOOL;
+    Busy : BOOL;
+    Error : BOOL;
+    ErrorID : UDINT;
+END_VAR
+VAR
+    _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+END_VAR
+//--
+Axis._Tick();
+IF Execute AND NOT _e THEN Busy := TRUE; Done := FALSE; Error := FALSE; ErrorID := 0; _n := 0;
+ELSIF Busy THEN
+    _n := _n + 1;
+    IF _n >= 2 THEN
+        Busy := FALSE; Done := TRUE;
+        Axis._nNcOut := (Axis._nNcOut AND NOT BitSelectMask) OR (BitValues AND BitSelectMask);
+        IF Error THEN Done := FALSE; END_IF
+    END_IF
+ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
+_e := Execute;
+
+//== FB MC_ReadNcIoInput
+FUNCTION_BLOCK MC_ReadNcIoInput
+VAR_INPUT
+    Execute : BOOL;
+    Device : E_NcIoDevice := E_NcIoDevice.NcIoDeviceDrive;
+    NcIoInput : E_NcIoInput := E_NcIoInput.NcIoInputnState1;
+    BitSelectMask : DWORD := 0;
+END_VAR
+VAR_IN_OUT
+    Axis : AXIS_REF;
+END_VAR
+VAR_OUTPUT
+    BitValues : DWORD;
+    Done : BOOL;
+    Busy : BOOL;
+    Error : BOOL;
+    ErrorID : UDINT;
+END_VAR
+VAR
+    _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+END_VAR
+//--
+Axis._Tick();
+IF Execute AND NOT _e THEN Busy := TRUE; Done := FALSE; Error := FALSE; ErrorID := 0; _n := 0;
+ELSIF Busy THEN
+    _n := _n + 1;
+    IF _n >= 2 THEN
+        Busy := FALSE; Done := TRUE;
+        BitValues := Axis._nNcIn AND BitSelectMask;
+        IF Error THEN Done := FALSE; END_IF
+    END_IF
+ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
+_e := Execute;
+
+//== FB MC_ReadStopInfo
+FUNCTION_BLOCK MC_ReadStopInfo
+VAR_INPUT
+    Execute : BOOL;
+    Deceleration : LREAL;
+    Jerk : LREAL;
+END_VAR
+VAR_IN_OUT
+    Axis : AXIS_REF;
+END_VAR
+VAR_OUTPUT
+    StopDistance : LREAL;
+    StopTime : LREAL;
+    Done : BOOL;
+    Busy : BOOL;
+    Error : BOOL;
+    ErrorID : UDINT;
+END_VAR
+VAR
+    _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+END_VAR
+//--
+Axis._Tick();
+IF Execute AND NOT _e THEN Busy := TRUE; Done := FALSE; Error := FALSE; ErrorID := 0; _n := 0;
+ELSIF Busy THEN
+    _n := _n + 1;
+    IF _n >= 2 THEN
+        Busy := FALSE; Done := TRUE;
+        _f := Deceleration; IF _f <= 0.0 THEN _f := Axis._fD; END_IF
+        IF _f <= 0.0 THEN _f := 1000.0; END_IF
+        StopTime := ABS(Axis._fVel) / _f; StopDistance := Axis._fVel * Axis._fVel / (2.0 * _f);
+        IF Error THEN Done := FALSE; END_IF
+    END_IF
+ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
+_e := Execute;
+
+//== FB MC_ReinitializeEncoder
+FUNCTION_BLOCK MC_ReinitializeEncoder
+VAR_INPUT
+    Execute : BOOL;
+    Options : ST_ReinitializeEncoderOptions;
+END_VAR
+VAR_IN_OUT
+    Axis : AXIS_REF;
+END_VAR
+VAR_OUTPUT
+    Done : BOOL;
+    Busy : BOOL;
+    Error : BOOL;
+    ErrorID : UDINT;
+END_VAR
+VAR
+    _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+END_VAR
+//--
+Axis._Tick();
+IF Execute AND NOT _e THEN Busy := TRUE; Done := FALSE; Error := FALSE; ErrorID := 0; _n := 0;
+ELSIF Busy THEN
+    _n := _n + 1;
+    IF _n >= 2 THEN
+        Busy := FALSE; Done := TRUE;
         Error := TRUE; ErrorID := 16#EEEE;
         IF Error THEN Done := FALSE; END_IF
     END_IF
 ELSIF NOT Execute THEN Done := FALSE; Error := FALSE; ErrorID := 0; END_IF
 _e := Execute;
+
+//== FB MC_GearInMultiMaster
+FUNCTION_BLOCK MC_GearInMultiMaster
+VAR_INPUT
+    Master1 : REFERENCE TO AXIS_REF;
+    Master2 : REFERENCE TO AXIS_REF;
+    Master3 : REFERENCE TO AXIS_REF;
+    Master4 : REFERENCE TO AXIS_REF;
+    Enable : BOOL;
+    GearRatio1 : LREAL;
+    GearRatio2 : LREAL;
+    GearRatio3 : LREAL;
+    GearRatio4 : LREAL;
+    Acceleration : LREAL;
+    Deceleration : LREAL;
+    Jerk : LREAL;
+    BufferMode : MC_BufferMode;
+    Options : ST_GearInMultiMasterOptions;
+END_VAR
+VAR_IN_OUT
+    Slave : AXIS_REF;
+END_VAR
+VAR_OUTPUT
+    InGear : BOOL;
+    Busy : BOOL;
+    Active : BOOL;
+    CommandAborted : BOOL;
+    Error : BOOL;
+    ErrorID : UDINT;
+END_VAR
+VAR
+    _e : BOOL; _n : UDINT; _w : BOOL; _f : LREAL;
+END_VAR
+//--
+Slave._Tick();
+IF Enable AND NOT _e THEN
+    CommandAborted := FALSE; Error := FALSE; ErrorID := 0;
+    IF NOT Slave._bOn THEN Error := TRUE; ErrorID := 16#4225;
+    ELSIF NOT __ISVALIDREF(Master1) THEN Error := TRUE; ErrorID := 16#4B06;
+    ELSE Slave._nLast := Slave._nLast + 1; _n := Slave._nLast; Slave._nCmd := _n; Slave._nKind := 4; Slave._fPhase := 0.0; Slave._bDyn := FALSE; Slave._fRatio := 1.0; Busy := TRUE; END_IF
+ELSIF NOT Enable THEN Error := FALSE; ErrorID := 0; CommandAborted := FALSE; END_IF
+IF Busy THEN
+    IF Slave._nCmd <> _n OR Slave._nKind <> 4 THEN Busy := FALSE; CommandAborted := TRUE;
+    ELSE
+        _f := 0.0;
+        IF __ISVALIDREF(Master1) THEN Master1._Tick(); _f := _f + Master1._fVel * GearRatio1; END_IF
+        IF __ISVALIDREF(Master2) THEN Master2._Tick(); _f := _f + Master2._fVel * GearRatio2; END_IF
+        IF __ISVALIDREF(Master3) THEN Master3._Tick(); _f := _f + Master3._fVel * GearRatio3; END_IF
+        IF __ISVALIDREF(Master4) THEN Master4._Tick(); _f := _f + Master4._fVel * GearRatio4; END_IF
+        Slave._fMVel := _f;
+    END_IF
+END_IF
+Active := Busy; InGear := Busy;
+_e := Enable;
 
 //== DUT MC_AxisParameter
 TYPE MC_AxisParameter :

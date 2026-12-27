@@ -7,6 +7,7 @@ so an unknown never counts as passed.
 """
 import math
 import re
+from lib import pragmas
 from pathlib import Path
 
 INTS = {'SINT': (8, 1), 'USINT': (8, 0), 'BYTE': (8, 0), 'INT': (16, 1), 'UINT': (16, 0), 'WORD': (16, 0), 'DINT': (32, 1),
@@ -710,16 +711,19 @@ class Unit:
     def __init__(self, file, obj, member, decl, impl, lang, kind):
         self.file, self.obj, self.member, self.kind, self.lang = file, obj, member, kind, lang
         self.decl_text, self.impl_text = decl or '', impl or ''
+        self.now = None                                      # texts without the code that conditional pragmas switch off
+        self.conditional = pragmas.has(decl) or pragmas.has(impl)
         self.reset()
 
     def reset(self):
         """Read declaration and code again. The result of the same text is shared between projects and never changed."""
         global EPOCH
         EPOCH += 1
-        k = (self.decl_text, self.impl_text, self.lang, self.kind)
+        decl, impl = self.now or (self.decl_text, self.impl_text)
+        k = (decl, impl, self.lang, self.kind)
         got = _PARSED.get(k)
         if got is None:
-            got = self._parse()
+            got = self._parse(decl, impl)
             if len(_PARSED) >= KEEP_UNITS:
                 for old in list(_PARSED)[:KEEP_UNITS // 4]:
                     _PARSED.pop(old, None)
@@ -727,10 +731,10 @@ class Unit:
         self.header, self.vars, self.code, syntax, self.skip, self.anon = got
         self.syntax = list(syntax)
 
-    def _parse(self):
+    def _parse(self, decl, impl):
         header, vars_, code, syntax, skip, anon = {}, [], [], [], None, {}
         try:
-            p = Parser(self.decl_text)
+            p = Parser(decl)
             header, vars_ = p.declaration()
             anon = {n.upper(): v for n, v in p.anon}
         except SyntaxProblem as e:
@@ -743,7 +747,7 @@ class Unit:
             return header, vars_, code, syntax, 'language ' + self.lang, anon
         try:
             # A transition is one BOOL expression: read it as the condition of an IF, the lines stay the same.
-            code = Parser(f'IF {self.impl_text}\nTHEN END_IF' if self.kind == 'TRANSITION' else self.impl_text).body()
+            code = Parser(f'IF {impl}\nTHEN END_IF' if self.kind == 'TRANSITION' else impl).body()
         except SyntaxProblem as e:
             syntax.append(('impl', e))
         except Unsupported as e:
@@ -763,10 +767,55 @@ class Project:
         self.libs = set()
         self.tasks = []            # {'name', 'cycle_ms', 'calls'}
         self.qualified = set()
+        self.defines = {}          # compiler defines of the project: NAME -> value
+
+    def conditional(self):
+        """Reads the units with conditional pragmas again, with the defines and objects that the project has now."""
+        some = [u for u in self.units.values() if u.conditional]
+        for part in ('decl', 'impl') if some else ():
+            for u in some:
+                old = u.now
+                try:
+                    if part == 'decl':
+                        u.now = (pragmas.active(u.decl_text, self.defines), old[1] if old else '')
+                    else:
+                        u.now = (u.now[0], pragmas.active(u.impl_text, self.defines, lambda *a: self._question(u, *a)))
+                    bad = None
+                except pragmas.Problem as e:
+                    u.now, bad = ('', '') if part == 'decl' else (u.now[0], ''), str(e)
+                if u.now != old:
+                    u.reset()
+                if bad and all(e.message != bad for _, e in u.syntax):
+                    u.syntax.append((part, SyntaxProblem(1, bad)))
+
+    def _question(self, u, op, kind, name, value):
+        n = name.upper()
+        if kind == 'type':
+            o = self.top(n)
+            return bool(o and o.kind == 'DUT')
+        if kind == 'pou':
+            obj, _, m = n.partition('.')
+            o = self.unit(obj, m)
+            if op == 'DEFINED':
+                return bool(o and o.kind not in ('DUT', 'GVL'))
+            return bool(o and re.search(rf"(?i)\{{\s*attribute\s+'{re.escape(value)}'", o.decl_text))
+        if kind != 'variable':
+            raise pragmas.Problem(f'conditional pragma: "{kind}:" is not supported')
+        got = next(((x, v) for x in [u, *(self.chain(u.obj) if u.member else self.chain(u.obj)[1:])] for v in x.vars if v['name'].upper() == n.split('.')[0]), None)
+        if got is None:
+            obj, _, m = n.rpartition('.')
+            got = next(((g, v) for (o, k), g in self.units.items() if g.kind == 'GVL' and not k and (o == obj if obj else o not in self.qualified) for v in g.vars if v['name'].upper() == m), None)
+        elif '.' in n:
+            got = None
+        if got is None or op == 'DEFINED':
+            return got is not None
+        if op == 'HASATTRIBUTE':
+            return bool(re.search(rf"(?i)\{{\s*attribute\s+'{re.escape(value)}'[^}}]*\}}\s*(?:\{{[^}}]*\}}\s*)*{re.escape(got[1]['name'])}\b", got[0].decl_text))
+        return re.sub(r'\s', '', tname(got[1]['type'])).upper() == re.sub(r'\s', '', value).upper()
 
     def ref(self):
         """Declarations of referenced libraries that this module knows in full. They are looked up, never listed as objects of the project."""
-        return mc2.known('TC2_MC2' in self.libs)
+        return mc2.known('TC2_MC2' in self.libs or mc2.CAM in self.libs, mc2.CAM in self.libs)
 
     @classmethod
     def from_folder(cls, folder):
@@ -777,11 +826,12 @@ class Project:
         text = pps[0].read_text(encoding='utf-8-sig')
         info = plcproj.info(text)
         files = [pps[0].parent / x['include'].replace('\\', '/') for x in info['compiles']]
-        return cls.from_files(files, [l['name'] for l in info['libraries']])
+        return cls.from_files(files, [l['name'] for l in info['libraries']], info['defines'])
 
     @classmethod
-    def from_files(cls, files, libs=()):
+    def from_files(cls, files, libs=(), defines=None):
         p = cls()
+        p.defines = dict(defines or {})
         p.libs = {x.split(',')[0].strip().upper() for x in libs}
         for f in files:
             if f.is_file() and f.suffix.lower() in SOURCES:       # pages, text lists and tasks hold no ST objects
@@ -824,6 +874,7 @@ class Project:
                     u.decl_text = text
                 else:
                     u.impl_text = text
+                u.now, u.conditional = None, pragmas.has(u.decl_text) or pragmas.has(u.impl_text)
                 u.reset()
                 return True
         return False
@@ -1008,16 +1059,17 @@ class Project:
         raise KeyError(t[2])
 
     def compile(self):
+        self.conditional()
         out = []
         for u in self.units.values():
             for part, e in u.syntax:
                 out.append({'file': u.file, 'object': u.label, 'part': part, 'line': e.line, 'code': e.code, 'message': e.message})
         # An object depends on its own text and on the declarations of the others, not on their code.
-        around = hash((tuple((k, u.decl_text) for k, u in self.units.items()), frozenset(self.libs)))
+        around = hash((tuple((k, u.now[0] if u.now else u.decl_text) for k, u in self.units.items()), frozenset(self.libs)))
         for k, u in self.units.items():
             if u.syntax or u.skip:
                 continue
-            key = (around, k, u.impl_text)
+            key = (around, k, u.now[1] if u.now else u.impl_text)
             got = _CHECKED.get(key)
             if got is None:
                 got = Checker(self, u).run()
@@ -1113,7 +1165,7 @@ class Checker:
     def add_vars(self, vs, report):
         for v in vs:
             k = v['name'].upper()
-            if report and k in self.own and '{IF' not in self.u.decl_text.upper():
+            if report and k in self.own:
                 self.err('decl', v['line'], 'C0050', f"Duplicate definition of '{v['name']}'")
             if report:
                 self.own.add(k)
@@ -1140,6 +1192,12 @@ class Checker:
             self.scope[(u.member.split('.')[0] or u.obj).upper()] = (self.rtype(h['returns']), {'name': u.obj, 'scope': 'VAR_OUTPUT'})
         if h.get('extends') and not self.p.top(h['extends']) and not self.p.lib_of(h['extends']) and not self.p.unknown_libs():
             self.err('decl', 1, 'C0077', f"Unknown type: '{h['extends']}'")
+        if h.get('kind') == 'FUNCTION_BLOCK' and not u.member and not h.get('abstract') and not self.p.unknown_base(u.obj):
+            self.interfaces()
+        elif h.get('kind') == 'METHOD' and u.member and (base := self.p.top(self.p.top(u.obj).header.get('extends') or '')) is not None:
+            old = self.p.member(base.obj, u.member)
+            if old is not None and self.signature(old) != self.signature(u) and None not in (self.signature(old), self.signature(u)):
+                self.err('decl', 1, 'C0094', f"Interface of overridden method '{u.member}' of interface '{old.obj}' doesn't match declaration")
         for v in u.vars:
             if v['init'] is not None and v['init'][0] not in ('ainit', 'sinit', 'refinit'):
                 self.part = 'decl'
@@ -1153,6 +1211,35 @@ class Checker:
                 seen.add(k)
                 uniq.append(d)
         return uniq
+
+    def signature(self, m):
+        """Kinds and types of the parameters and the return type, or None when a type is not known here."""
+        try:
+            out = [('', self.p.resolve(m.header['returns']) if m.header.get('returns') else None)]
+            return out + [(v['scope'], self.p.resolve(v['type'])) for v in m.vars if v['scope'] in ('VAR_INPUT', 'VAR_OUTPUT', 'VAR_IN_OUT')]
+        except (KeyError, Unsupported, SyntaxProblem):
+            return None
+
+    def interfaces(self):
+        """Every member of every interface must be there, with the same parameters."""
+        todo, seen = [b for x in self.p.chain(self.u.obj) for b in x.header.get('implements', ())], set()
+        while todo:
+            t = self.p.top(todo.pop(0))
+            if t is None or t.kind != 'Itf' or t.obj.upper() in seen:
+                continue
+            seen.add(t.obj.upper())
+            todo += t.header.get('implements', ())
+            for (o, name), m in list(self.p.units.items()):
+                if o != t.obj.upper() or not name or m.skip or m.syntax:
+                    continue
+                got = self.p.member(self.u.obj, name)
+                if got is None:
+                    what = 'property' if '.' in name or m.header.get('kind') == 'PROPERTY' else 'method'
+                    self.err('decl', 1, 'C0087', f"There is no implementation for {what} '{m.member}' defined in interface '{t.obj}'")
+                elif m.header.get('kind') == 'METHOD' and not got.syntax and not got.skip:
+                    a, b = self.signature(m), self.signature(got)
+                    if None not in (a, b) and a != b:
+                        self.err('decl', 1, 'C0089', f"Interface of overridden method '{m.member}' of interface '{t.obj}' does not match declaration")
 
     def assign(self, dst, node, line):
         src = self.typ(node)

@@ -49,14 +49,14 @@ LIFE = {'worker_started', 'worker_ended', 'xae_seen', 'xae_exited', 'xae_launch_
         'project_load_failed', 'project_load_recovered', 'xae_replaced', 'xae_died', 'sync_fallback', 'duplicate_call_joined'}
 
 
-@c.tool('why_slow', '解释“上次为什么这么慢/窗口为什么消失”：最慢的步骤排名（等人确认的时间单独列出）、是否重复启动或重新加载、XAE 与窗口时间线、现在卡在哪里、接下来怎么恢复。',
+@c.tool('why_slow', '解释“上次为什么这么慢/窗口为什么消失”：最慢的步骤排名（等人确认的时间单独列出）、每个工具的首次/中位数/P95 耗时和失败次数、是否重复启动或重新加载、XAE 与窗口时间线、现在卡在哪里、接下来怎么恢复。',
         params={'last': c.I('只看最近几次调用，默认 20', 1, 300)}, group='project')
 def why_slow(last=20):
     rows = [r for r in diag.calls(last) if r['tool'] not in ('why_slow', 'job')]
     ev = diag.events(LIFE, 200)
     n = lambda k: sum(1 for e in ev if e['event'] == k)
     worst = max(rows, key=lambda r: r['seconds'] - r['human_seconds'], default=None)
-    out = {'slowest_call': None, 'phase_ranking': diag.slowest(), 'running_now': [a for a in diag.active() if a['tool'] != 'why_slow'],
+    out = {'slowest_call': None, 'phase_ranking': diag.slowest(), 'per_tool': diag.per_tool(), 'running_now': [a for a in diag.active() if a['tool'] != 'why_slow'],
            'counts': {'worker_starts': n('worker_started'), 'xae_launches': n('xae_launch_requested'), 'xae_attached': n('xae_attached'),
                       'solution_reloads': n('solution_reload'), 'in_place_updates': n('solution_in_place'),
                       'window_hidden': n('window_hidden'), 'xae_exits': n('xae_exited')},

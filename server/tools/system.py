@@ -63,6 +63,7 @@ def io_read(file, box=None, limit=100):
             if k in seen and seen[k] != s.get('data'):
                 find.append({'level': 'warning', 'item': b['path'], 'message': f'启动列表中 {s.get("index")}:{s.get("sub")} 被写入两次，值不同'})
             seen[k] = s.get('data')
+    find = [{'level': 'error', 'item': k, 'message': '同一个输出有多个写入者：' + '；'.join(v) + '。只能由 NC 或 PLC 其中一个写'} for k, v in tsx.two_writers(cfg.links())] + find
     sel = _pick(boxes, box, 'path')
     if not box:
         for b in boxes:
@@ -271,12 +272,58 @@ def safety_read(file):
 
 
 # ------------------------------------------------------------------ Scope
-@c.tool('scope_read', '读取 Scope View 工程（.tcscopex）：图表、曲线对应的变量、数据类型、目标、采样时间和记录时长。只读。',
-        ('file',), params={'file': c.S('.tcscopex 相对路径')}, group='project')
-def scope_read(file):
+@c.tool('scope_read', '读取 Scope View 工程（.tcscopex）：图表、曲线对应的变量、数据类型、目标、采样时间和记录时长，并算出每条曲线的样本数和能分辨的最短事件。给 project 时逐条核对：变量是否还存在、类型是否一致、采样是否比任务周期快、有没有指向不同目标的曲线。只读。',
+        ('file',), params={'file': c.S('.tcscopex 相对路径'), 'project': c.S('用来核对变量的 .plcproj（或 .sln/.tsproj）')}, group='project')
+def scope_read(file, project=None):
     if not file.lower().endswith('.tcscopex'):
         raise c.ToolError('NOT_A_PROJECT', '需要 .tcscopex 文件')
-    return {'file': fs.resolve(file)[2], **scope.read(fs.load(file)[0])}
+    r = scope.read(fs.load(file)[0])
+    sig = [dict(s, chart=ch['name']) for ch in r['charts'] for s in ch['signals']]
+    if project:
+        r['check'] = _scope_check(project, sig)
+    cycle = r['check']['task_cycle_ms'] if project else None
+    for s in sig:                                              # a channel that follows the task is sampled once per PLC cycle
+        s['sample_ms'] = cycle if s.get('task_cycle') and cycle else s.get('sample_ms')
+    ms = sorted({s['sample_ms'] for s in sig if s.get('sample_ms')})
+    if ms:
+        size = {x[0]: x[1] for x in scope.TYPES.values()}
+        r['recording'] = {'sample_ms': ms, 'samples_per_channel': round(r['record_s'] * 1000 / ms[0]), 'shortest_visible_ms': 2 * ms[-1],
+                          'buffer_mb': round(sum((8 + size.get(s.get('type'), 8)) * r['record_s'] * 1000 / s['sample_ms'] for s in sig if s.get('sample_ms')) / 1e6, 1),
+                          'note': '短于 shortest_visible_ms 的脉冲可能整个漏掉；变化快于采样频率一半的信号会显示成假的低频。勾选按任务周期采样的曲线以任务为准。buffer_mb 按每个样本加 8 字节时间估算', **({} if cycle or not any(s.get('task_cycle') for s in sig) else {'follows_task': '有曲线按任务周期采样：给 project 才能按实际任务周期计算'})}
+    return {'file': fs.resolve(file)[2], **r}
+
+
+def _scope_check(project, sig):
+    from tools.visu import Ctx, _Scope
+    x = Ctx(project, False)
+    chk, rows = _Scope(x.model(), []), []
+    from tools import analysis
+    cycle = min((t['cycle_ms'] for t in analysis.project_tree(x.pp)['tasks'] if t.get('cycle_ms')), default=None)
+    bad = lambda s, m: rows.append({'chart': s['chart'], 'channel': s['name'], 'symbol': s.get('symbol'), 'problem': m})
+    for s in sig:
+        if not s.get('symbol'):
+            bad(s, '没有连接到任何变量')
+            continue
+        if ':' in s['symbol']:
+            continue
+        level, msg, t = chk.check(s['symbol'], False)
+        typ = t[1] if t and t[0] == 'b' else 'INT' if t and t[0] == 'enum' else None
+        if level:
+            bad(s, msg)
+        elif typ in scope.TYPES and s.get('type') and scope.TYPES[typ][0] != s['type']:
+            bad(s, f'曲线按 {s["type"]} 读取，程序中是 {typ}：数值会是错的')
+        elif typ and typ not in scope.TYPES:
+            bad(s, f'{typ} 不能画曲线')
+        if cycle and s.get('sample_ms') and s['sample_ms'] < cycle:
+            bad(s, f'要求每 {s["sample_ms"]:g} ms 采样，任务周期是 {cycle:g} ms：' + ('实际按任务周期采样' if s.get('task_cycle') else '会采到重复值，看起来像台阶'))
+    targets = sorted({f'{s.get("netid")}:{s.get("port")}' for s in sig if s.get('netid')})
+    if len(targets) > 1:
+        rows.append({'chart': None, 'channel': None, 'symbol': None, 'problem': '曲线指向不同的目标，时间轴不一定对得上：' + '、'.join(targets)})
+    twice = {}
+    for s in sig:
+        twice.setdefault((s['chart'], s['name']), set()).add(s.get('symbol'))
+    rows += [{'chart': k[0], 'channel': k[1], 'symbol': None, 'problem': '同名曲线来自不同变量，容易看错：' + '、'.join(sorted(map(str, v)))} for k, v in twice.items() if len(v) > 1]
+    return {'result': 'OK' if not rows else 'PROBLEMS', 'signals': len(sig), 'targets': targets, 'task_cycle_ms': cycle, 'problems': rows, 'checked': '只核对了源码；目标是否可达、符号是否已下载要在线确认'}
 
 
 SIGNAL = c.O({'symbol': c.S('PLC 变量全名，如 MAIN.nOutSpeed 或 GVL.fPos', 240), 'name': c.S('曲线名，默认取变量名', 80)}, ('symbol',))
@@ -316,11 +363,11 @@ def _signals(project, charts):
         params={'project': c.S('工作区中的 .plcproj（或 .sln/.tsproj），用来核对变量'), 'name': c.S('文件名（不含扩展名）', 60, pattern=r'[\w\- ]+'),
                 'charts': c.A(c.O({'name': c.S('图表名', 80), 'signals': c.A(SIGNAL, '曲线', 32)}, ('signals',)), '每个图表一组曲线', 12),
                 'netid': c.S('目标 AMS NetId，默认本机 127.0.0.1.1.1', 40, pattern=r'\d{1,3}(\.\d{1,3}){5}'), 'port': c.I('PLC 端口，默认 851', 1, 65535),
-                'sample_ms': {'type': 'number', 'description': '采样时间，默认 1 ms；勾选了按任务周期采样时以任务为准'}, 'record_s': c.I('记录时长（秒），默认 600', 1, 86400),
+                'sample_ms': {'type': 'number', 'description': '采样时间；不给时按任务周期采样'}, 'record_s': c.I('记录时长（秒），默认 600', 1, 86400),
                 'overwrite': c.B('覆盖同名文件')}, group='workspace', readonly=False)
-def scope_create(project, name, charts, netid='127.0.0.1.1.1', port=851, sample_ms=1.0, record_s=600, overwrite=False):
+def scope_create(project, name, charts, netid='127.0.0.1.1.1', port=851, sample_ms=None, record_s=600, overwrite=False):
     x, spec = _signals(project, charts)
-    if not 0 < sample_ms <= 60000:
+    if sample_ms is not None and not 0 < sample_ms <= 60000:
         raise c.ToolError('INVALID_ARGS', 'sample_ms 需要在 0 到 60000 之间')
     rel = f'workspace/{fs.split(x.pp)[1][0]}/Scope/{name}.tcscopex'
     _, path, _ = fs.resolve(rel, must_exist=False)
@@ -334,28 +381,43 @@ def scope_create(project, name, charts, netid='127.0.0.1.1.1', port=851, sample_
             'next': '用 TwinCAT Scope View 打开此文件。记录需要在线的控制器，由人在 Scope 中启动。文件结构来自 3.1.4024 的样例，尚未在真实 Scope View 中打开验证'}
 
 
-@c.tool('scope_edit', '修改工作区中已有的 Scope View 工程（.tcscopex）：往已有图表加曲线、增加图表、给图表改名。原有的曲线、颜色和设置不变；变量按 PLC 工程核对。只写文件，不启动记录、不连接控制器。', ('file',),
+@c.tool('scope_edit', '修改工作区中已有的 Scope View 工程（.tcscopex）：往已有图表加曲线、增加图表、给图表改名；或当作模板换到另一个轴、另一个目标（replace、all_channels，用 save_as 另存）。其余曲线、颜色和设置不变；变量按 PLC 工程核对。只写文件，不启动记录、不连接控制器。', ('file',),
         params={'file': c.S('workspace/ 中的 .tcscopex'), 'project': c.S('加曲线时：用来核对变量的 .plcproj（或 .sln/.tsproj）'),
                 'charts': c.A(c.O({'name': c.S('图表名：已有的就往里加曲线，没有的就新建', 80), 'signals': c.A(SIGNAL, '曲线', 32)}, ('name', 'signals')), '要加的曲线', 12),
                 'rename': c.A(c.O({'name': c.S('原图表名', 80), 'new_name': c.S('新图表名', 80)}, ('name', 'new_name')), '图表改名', 12),
                 'netid': c.S('新曲线的目标 AMS NetId，默认与文件中已有曲线相同', 40, pattern=r'\d{1,3}(\.\d{1,3}){5}'), 'port': c.I('新曲线的 PLC 端口，默认与文件中已有曲线相同', 1, 65535),
-                'sample_ms': {'type': 'number', 'description': '新曲线的采样时间，默认 1 ms'}}, group='workspace', readonly=False)
-def scope_edit(file, project=None, charts=None, rename=None, netid=None, port=None, sample_ms=1.0):
+                'sample_ms': {'type': 'number', 'description': '新曲线的采样时间；不给时按任务周期采样'},
+                'replace': c.A(c.O({'old': c.S('变量名中要换掉的部分，如 GVL_Axis.stAxis1', 240), 'new': c.S('换成什么，如 GVL_Axis.stAxis2', 240)}, ('old', 'new')), '把全部曲线换到别的变量（按完整的名字段替换），需要 project 来核对', 12),
+                'all_channels': c.B('netid、port 也用于已有的全部曲线'), 'save_as': c.S('另存为这个文件名（不含扩展名，同一文件夹），原文件不变', 60, pattern=r'[\w\- ]+')}, group='workspace', readonly=False)
+def scope_edit(file, project=None, charts=None, rename=None, netid=None, port=None, sample_ms=None, replace=None, all_channels=False, save_as=None):
     need_ws(file)
-    if not charts and not rename or charts and not project:
-        raise c.ToolError('INVALID_ARGS', '至少给 charts 或 rename；charts 需要 project')
-    if not 0 < sample_ms <= 60000:
+    if not (charts or rename or replace or all_channels) or (charts or replace) and not project or all_channels and not (netid or port):
+        raise c.ToolError('INVALID_ARGS', '至少给 charts、rename、replace 或 all_channels；charts 和 replace 需要 project，all_channels 需要 netid 或 port')
+    if sample_ms is not None and not 0 < sample_ms <= 60000:
         raise c.ToolError('INVALID_ARGS', 'sample_ms 需要在 0 到 60000 之间')
     if not file.lower().endswith('.tcscopex'):
         raise c.ToolError('INVALID_ARGS', '需要 .tcscopex 文件')
     text, _, info = fs.load(file, meta=True)
+    out = file if not save_as else file.rsplit('/', 1)[0] + f'/{save_as}.tcscopex'
+    if save_as and fs.resolve(out, must_exist=False)[1].exists():
+        raise c.ToolError('OBJECT_EXISTS', '文件已存在：' + out, '换一个 save_as')
+    moved = {}
+    if replace or all_channels:
+        text, moved = scope.retarget(text, [(r['old'], r['new']) for r in replace or ()], netid if all_channels else None, port if all_channels else None)
+        if replace and not moved:
+            raise c.ToolError('OBJECT_NOT_FOUND', '没有曲线用到 ' + '、'.join(r['old'] for r in replace), '用 scope_read 查看变量名')
+        if replace:
+            sig = [dict(s, chart=ch['name']) for ch in scope.read(text)['charts'] for s in ch['signals']]
+            bad = [r for r in _scope_check(project, sig)['problems'] if r['symbol'] in moved.values()]
+            if any('采样' not in r['problem'] for r in bad):
+                raise c.ToolError('CHECK_FAILED', f'{len(bad)} 条曲线换过去后不成立，没有写文件', '按 problems 修改后重试', problems=bad[:40])
     first = next((x for ch in scope.read(text)['charts'] for x in ch['signals'] if x.get('netid')), {})
     spec = _signals(project, charts)[1] if charts else []
     new, added = scope.extend(text, spec, [(r['name'], r['new_name']) for r in rename or ()], netid or first.get('netid') or '127.0.0.1.1.1', port or int(first.get('port') or 851), sample_ms)
     back = scope.read(new)
-    rel, digest = fs.save(file, new, info)
+    rel, digest = fs.save(out, new, info, **({'create': True} if save_as else {}))
     touched()
-    return {'file': rel, 'sha256': digest, 'added': added, 'renamed': [f'{r["name"]} → {r["new_name"]}' for r in rename or ()], 'charts': back['charts'], 'opened_in_scope': False,
+    return {'file': rel, 'sha256': digest, 'added': added, **({'moved': moved, 'unchanged': sorted({s['symbol'] for ch in back['charts'] for s in ch['signals'] if s.get('symbol')} - set(moved.values()))} if replace else {}), 'renamed': [f'{r["name"]} → {r["new_name"]}' for r in rename or ()], 'charts': back['charts'], 'opened_in_scope': False,
             'next': '用 TwinCAT Scope View 打开核对；尚未在真实 Scope View 中验证'}
 
 
@@ -368,7 +430,7 @@ _PROPS = {'company': 'Company', 'title': 'Title', 'version': 'Version', 'author'
         ('project',), params={'project': PLC, 'company': c.S('公司', 120, min_len=0), 'title': c.S('标题（做成库时必填）', 120, min_len=0),
                               'version': c.S('版本，如 1.2.0.0', 30, pattern=r'\d+(\.\d+){1,3}'), 'author': c.S('作者', 120, min_len=0), 'description': c.S('说明', 1000, min_len=0),
                               'default_namespace': c.S('库命名空间', 63, pattern=r'[A-Za-z_]\w*'), 'released': c.B('已发布：XAE 之后修改时会提醒'),
-                              'compiler_defines': c.A(c.S('编译定义名', 63, pattern=r'[A-Za-z_]\w*'), '编译定义列表，整体替换', 40, 0), 'generate_tpy': c.B('生成 TPY 文件')},
+                              'compiler_defines': c.A(c.S("编译定义名，可带值，如 SIM 或 STATION := '2'", 120, pattern=r"[A-Za-z_]\w*(\s*:=\s*'[^',<>&\"]*')?"), '编译定义列表，整体替换', 40, 0), 'generate_tpy': c.B('生成 TPY 文件')},
         group='workspace', readonly=False)
 def project_settings(project, **kw):
     pp = find_plcproj(project)

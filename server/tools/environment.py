@@ -35,6 +35,51 @@ def com_versions():
     return found
 
 
+def file_version(path):
+    """Version stored in a Windows program, or None."""
+    if os.name != 'nt' or not path or not os.path.isfile(path):
+        return None
+    import ctypes
+    v = ctypes.WinDLL('version')
+    n = v.GetFileVersionInfoSizeW(str(path), None)
+    if not n:
+        return None
+    buf, p, size = ctypes.create_string_buffer(n), ctypes.c_void_p(), ctypes.c_uint()
+    if not v.GetFileVersionInfoW(str(path), 0, n, buf) or not v.VerQueryValueW(buf, '\\', ctypes.byref(p), ctypes.byref(size)) or size.value < 16:
+        return None
+    ms, ls = struct.unpack_from('<II', ctypes.string_at(p, size.value), 8)
+    return f'{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}'
+
+
+def versions(project=None):
+    """Every version with the place it was read from. What was not read stays null: nothing is concluded from a folder name."""
+    from tools import automation
+    rows = []
+    add = lambda item, value, source: rows.append({'item': item, 'value': value or None, 'source': source})
+    add('XAE Shell', file_version(shell()), 'TcXaeShell.exe 的文件版本')
+    add('DTE ProgID', com_versions(), '注册表 HKCR')
+    add('服务进程位数', f'{struct.calcsize("P") * 8} 位', '本进程')
+    sysdir = Path(os.getenv('SystemDrive', 'C:') + '/TwinCAT/3.1/System')
+    exe = next((p for n in ('TCATSysSrv.exe', 'TcSystemService.exe') if os.name == 'nt' and (p := sysdir / n).is_file()), None)
+    add('本机 TwinCAT 系统服务（XAR）', file_version(exe), str(exe) + ' 的文件版本' if exe else '没有找到系统服务程序')
+    rm = {}
+    if automation.BRIDGE.alive():
+        try:
+            rm = automation.BRIDGE.call('remote_manager', timeout=automation.T_SHORT)
+        except c.ToolError as e:
+            rm = {'problem': e.error}
+    add('Remote Manager 当前选中', rm.get('version'), 'XAE 的 TcRemoteManager' if rm.get('version') else rm.get('problem') or 'XAE 没有由本服务连接，没有读取')
+    add('Remote Manager 可选版本', rm.get('versions'), 'XAE 的 TcRemoteManager' if rm.get('versions') else '没有读取')
+    if project:
+        from tools import audit
+        rel, root = audit._folder(project)
+        v = audit._versions(root, rel)[0]
+        add('工程保存时的 TwinCAT 版本', [{'file': x['file'], 'version': x['tc_version'], 'pinned': x['pinned']} for x in v['tsproj']], '.tsproj 的 TcVersion')
+        add('PLC 工程版本', [{'file': x['file'], 'version': x['program_version']} for x in v['plc']], '.plcproj 的 ProgramVersion')
+    add('PLC 编译器', None, '编译一次后在 xae_build 的输出第一行查看；这里不推断')
+    return rows
+
+
 @c.tool('server_status', '检查服务版本、连接模式、开放级别、运行控制是否开启、工具数量。每个新会话先调用它。')
 def status():
     from tools import automation
@@ -54,8 +99,9 @@ def status():
     return d
 
 
-@c.tool('twincat_environment', '检查离线机环境：XAE 程序、DTE 注册、PowerShell、TcAdsDll、本机 AMS NetId、TwinCAT 运行模式、Build 目录、原版组件。不会启动 XAE。')
-def env():
+@c.tool('twincat_environment', '检查离线机环境：XAE 程序、DTE 注册、PowerShell、TcAdsDll、本机 AMS NetId、TwinCAT 运行模式、Build 目录、原版组件，以及每个版本号和它的来源（XAE Shell、系统服务、Remote Manager、工程保存版本）；没有读到的写 null，不从文件夹名推断。不会启动 XAE。',
+        params={'project': c.S('可选：同时列出这个工程（.sln/.tsproj/.plcproj）保存时的版本')})
+def env(project=None):
     base = Path(os.getenv('SystemDrive', 'C:') + '/TwinCAT/3.1/Components/Base/Prj')
     builds = [p.name for p in base.glob('Build_*') if p.is_dir()] if os.name == 'nt' else []
     ps = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
@@ -67,6 +113,8 @@ def env():
     from lib import ads
     found = [p for p in ads.dll_candidates() if os.path.isfile(p)] if os.name == 'nt' else []
     d['ads_dll'] = found[0] if found else None
+    d['versions'] = versions(project)
+    d['build_dirs_note'] = 'build_dirs 只是磁盘上的文件夹，不代表正在使用的版本'
     if c.LEVEL >= 3 or found:
         try:
             from tools import monitor

@@ -6,7 +6,7 @@ Everything here works without TwinCAT. Results are read from the source, not fro
 """
 import csv, functools, hashlib, html, io, json, re, time
 import common as c
-from lib import autofix, fs, layout, lint, st, stsim, tasksync, tcobj
+from lib import autofix, fs, layout, lint, onlinechange, st, stsim, tasksync, tcobj
 from lib.stsim import Unsupported
 from lib.symbols import UNKNOWN, Symbols
 from tools import repair, workspace
@@ -448,11 +448,12 @@ RESERVED = {'FB_INIT', 'FB_EXIT', 'FB_REINIT', 'MAIN'}
 
 
 @c.tool('plc_rename_symbol', '改变量名、结构体成员名、枚举值名、方法名或属性名，并同时改掉整个工程中真正指向它的每一处引用：按类型判断归属，同名但属于别的对象的变量不会被改。包括功能块调用的参数名、继承和接口中的同名方法。'
-        '判断不了的位置会列出并停止（force=true 时保留这些位置不改）；改完离线检查，出现新错误就不写入。先用 dry_run=true 查看。画面、IO 链接和 HMI 里的名字需另改，会给出提示。',
+        '判断不了的位置会列出并停止（force=true 时保留这些位置不改）；改完离线检查，出现新错误就不写入。先用 dry_run=true 查看。everywhere=true 时，GVL 和程序中的变量还会同步改工作副本里的画面、Scope、IO 链接和客户端配置文件（按完整名字 GVL_X.name 匹配）；其余写法列出由人判断。',
         ('project', 'object', 'name', 'new_name'),
         params={'project': WS_PROJECT, 'object': c.S('变量所在的对象，如 FB_Axis、GVL_Main、ST_Data、E_State；方法内的局部变量写 FB_Axis.M_Move', 130, pattern=IDENT + r'(?:\.' + IDENT + '){0,2}'),
-                'name': c.S('原名', 63, pattern=IDENT), 'new_name': c.S('新名', 63, pattern=IDENT), 'dry_run': c.B('只列出会改哪些地方'), 'force': c.B('不确定的位置保留原样，其余照改')}, group='workspace', readonly=False)
-def plc_rename_symbol(project, object, name, new_name, dry_run=False, force=False):
+                'name': c.S('原名', 63, pattern=IDENT), 'new_name': c.S('新名', 63, pattern=IDENT), 'dry_run': c.B('只列出会改哪些地方'), 'force': c.B('不确定的位置保留原样，其余照改'),
+                'everywhere': c.B('同时改画面、Scope、IO 链接、配置文件里的完整名字')}, group='workspace', readonly=False)
+def plc_rename_symbol(project, object, name, new_name, dry_run=False, force=False, everywhere=False):
     if not dry_run:
         workspace.need_ws(project)
     if not st.valid_ident(new_name):
@@ -504,6 +505,11 @@ def plc_rename_symbol(project, object, name, new_name, dry_run=False, force=Fals
     if graphic:
         out['graphic'] = graphic[:20]
     out['outside_code'] = _outside(pp, name, own)
+    others = {}
+    if everywhere:
+        if own[0] != 'var' or own[2] or unit.kind != 'GVL' and unit.header.get('kind') != 'PROGRAM':
+            raise c.ToolError('UNSUPPORTED', 'everywhere 只用于 GVL 和程序中的变量', '结构体和功能块的成员没有唯一的完整名字，画面等处要按 outside_code 逐个改')
+        out['other_files'], others, out['unresolved'] = _elsewhere(pp, unit.obj, name, new_name)
     if (unsure or graphic) and not force and not dry_run:
         raise c.ToolError('UNCERTAIN', f'有 {len(unsure)} 处无法判断是不是同一个变量' + (f'，{len(graphic)} 个图形程序里出现同名' if graphic else '') + '；没有写入', '看过 uncertain 和 graphic 后，确认它们不是这个变量就用 force=true', **{k: v for k, v in out.items() if k != 'changes'})
     # New texts, built and checked in memory before anything is written.
@@ -548,8 +554,10 @@ def plc_rename_symbol(project, object, name, new_name, dry_run=False, force=Fals
         return out
     for f in files:
         fs.save(f, fresh[f], fs.load(f, meta=True)[2])
+    for f, (text, info) in others.items():
+        fs.save(f, text, info, kinds={'.' + f.rsplit('.', 1)[1].lower()})
     workspace.touched()
-    out['written'] = sorted(files)
+    out['written'] = sorted([*files, *others])
     out['next'] = '编译验证：plc_change(build) 或 xae_build；不满意可 workspace_undo'
     return out
 
@@ -572,6 +580,31 @@ def _clash(model, own, related, new):
             return f'{g[0]}.{new}'
         return next((u.label + '.' + v['name'] for u in model.units.values() for v in u.vars if v['name'].upper() == new and u.kind != 'GVL' and u.header.get('kind') not in ('STRUCT', 'UNION')), None)
     return None
+
+
+def _elsewhere(pp, obj, name, new_name):
+    """(changes, {file: (new text, file info)}, places a person has to look at) in everything of the working copy that is not ST."""
+    root = fs.resolve('/'.join(fs.norm(*fs.split(pp)).split('/')[:2]), allow_dir=True)[1]
+    full = re.compile(r'(?<![\w.])(' + re.escape(obj) + r'\.)' + re.escape(name) + r'(?!\w)', re.I)
+    loose = re.compile(r'(?<![\w])' + re.escape(name) + r'(?!\w)', re.I)
+    kinds = {'.tcvis', '.tcscopex', '.tsproj', '.xti', '.tcrecipe', '.xml', '.json', '.csv', '.ini', '.cfg', '.config', '.yaml', '.yml', '.view', '.content', '.usercontrol', '.py', '.cs'}
+    changes, new, left = [], {}, []
+    for f in sorted(root.rglob('*')):
+        if f.suffix.lower() not in kinds or not f.is_file() or fs.linked(f) or {x.lower() for x in f.relative_to(root).parts[:-1]} & {'_trash', '_export', '_boot', '_compileinfo', '_libraries', '.vs'} or f.stat().st_size > 32 << 20:
+            continue
+        rel = fs.rel_of(f)
+        text, _, info = fs.read(fs.resolve(rel, kinds={f.suffix.lower()})[1], rel)
+        if f.suffix.lower() in ('.tsproj', '.xti') and 'TISC^' in text and full.search(text):
+            left.append({'file': rel, 'line': text.count('\n', 0, full.search(text).start()) + 1, 'text': obj + '.' + name, 'why': '工程含 TwinSAFE 链接，配置文件没有改；在 XAE 编译后重新核对链接'})
+            continue
+        done, n = full.subn(lambda m: m[1] + new_name, text)
+        if n:
+            new[rel] = (done, info)
+            changes.append({'file': rel, 'places': n, 'lines': sorted({text.count('\n', 0, m.start()) + 1 for m in full.finditer(text)})[:20]})
+        for m in list(loose.finditer(done))[:20]:
+            i = done.rfind('\n', 0, m.start()) + 1
+            left.append({'file': rel, 'line': done.count('\n', 0, m.start()) + 1, 'text': done[max(i, m.start() - 60):m.end() + 40].split('\n')[0].strip(), 'why': '只有名字，没有完整路径，无法判断是不是这个变量'})
+    return changes, new, left[:60]
 
 
 def _outside(pp, name, own):
@@ -760,8 +793,8 @@ def _code(text):
 
 
 @c.tool('plc_compare', '按含义对比两个 PLC 工程或同一工程的两个版本：新增/删除/改动的对象，接口变量的增减和类型变化，枚举值、任务和库的变化；区分“只改注释或空格”和“逻辑改变”，并标出会影响调用方、掉电保持数据、内存布局的改动。',
-        ('before', 'after'), params={'before': PROJECT, 'after': PROJECT, 'limit': c.I('最多列几个对象，默认 100', 1, 1000)}, group='project')
-def plc_compare(before, after, limit=100):
+        ('before', 'after'), params={'before': PROJECT, 'after': PROJECT, 'limit': c.I('最多列几个对象，默认 100', 1, 1000), 'online_change': c.B('同时分析从 before 在线变更到 after 的影响：哪些改动只能下载，哪些实例会被复制，指针、ADS 句柄和画面要做什么')}, group='project')
+def plc_compare(before, after, limit=100, online_change=False):
     a, pa, _ = autofix.load(before)
     b, pb, _ = autofix.load(after)
     rows, only_text = [], []
@@ -839,7 +872,7 @@ def plc_compare(before, after, limit=100):
     rows.sort(key=lambda r: (not r['breaking'], r['object'].upper()))
     return {'before': pa, 'after': pb, 'same': not rows and not tasks and a.libs == b.libs, 'changed': len(rows), 'breaking': sum(r['breaking'] for r in rows), 'objects': rows[:limit], 'only_comments_or_format': only_text[:100],
             'tasks': tasks, 'libraries_added': sorted(b.libs - a.libs), 'libraries_removed': sorted(a.libs - b.libs),
-            'note': 'breaking 表示调用方、保持数据、画面或通信对方可能受影响，下载前要核对；是否能在线修改以 TwinCAT 判断为准', 'basis': SOURCE}
+            'note': 'breaking 表示调用方、保持数据、画面或通信对方可能受影响，下载前要核对；是否能在线修改以 TwinCAT 判断为准', 'basis': SOURCE, **({'online_change': onlinechange.impact(a, b, _type_text)} if online_change else {})}
 
 
 def _strip_lines(n):

@@ -262,7 +262,7 @@ SNIPPETS.update(MORE)
 
 
 @c.tool('plc_snippet', '取经过整理的标准代码模板（声明 + 实现 + 所需库 + 授权 + 用法），可直接放进 plc_change 的 write。不带 kind 时列出全部模板：轴控制、电子齿轮、凸轮、CSP、CiA402、'
-        'CoE 读取、EtherCAT 诊断、TCP/IP、Modbus TCP、串口、MQTT、OPC UA、JSON、CSV、事件、时间、掉电保持、PID、模拟量、顺序步、单元测试、状态机、报警、滤波、滑动平均、斜坡、环形缓冲、配方、FB_init/FB_exit、数组越界和除零等隐含检查函数。',
+        'CoE 读取、EtherCAT 诊断、TCP/IP、Modbus TCP、串口、MQTT、OPC UA、JSON、CSV、事件、时间、掉电保持、PID、模拟量、顺序步、单元测试、状态机、报警、滤波、滑动平均、斜坡、环形缓冲、触发采集、分批记录、断线补传、启动许可、报警列表、CSV 换文件、字节流拆帧、配方、FB_init/FB_exit、数组越界和除零等隐含检查函数。',
         params={'kind': c.S('模板名', enum=tuple(SNIPPETS)), 'name': c.S('对象名，默认按模板命名', 63, pattern=r'[A-Za-z_][A-Za-z0-9_]*')},
         group='draft')
 def snippet(kind=None, name=None):

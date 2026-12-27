@@ -1,9 +1,9 @@
 ---
 name: twincat-mcp
-description: "通过 twincat MCP 服务（离线机，V3.9.2，165 个工具）完成 TwinCAT 3 PLC 工程和可视化画面时使用。用户提到 TwinCAT、倍福、Beckhoff、PLC、ST 代码、POU、功能块、GVL、DUT、XAE、编译、编译错误、自动纠错、任务周期、NC 轴、电机控制、伺服、使能、定位、MC 指令、MC_Power、齿轮凸轮、CSP、CSV、CST、位置曲线、CiA402、EtherCAT、从站、CoE、CANopen 主站、DBC、变量链接、映射、对话框、撤销、PROFINET、GSDML、PROFIBUS、DeviceNet、网络变量、C++ 模块、C++ 源码、.cpp、.h、TcCOM、工程变体、库版本、ADS、可视化、VISU、VISUs、画面、操作界面、按钮、指示灯、TargetVisu、WebVisu、文本列表、Scope、示波器工程、事件、报警文字、TwinSAFE、梯形图、Modbus、TCP、串口、MQTT、OPC UA、PID、PLC 库、代码审查、代码规范、静态分析、重构、变量改名、变量表、点表、结构体对齐、掉电保持、代码对比、工程文档、单元测试、pragma、SFC、CFC，或者说“给 PLC 做个操作画面”“这个功能块在哪个库”“编译不过”“这段代码有没有隐患”“TwinCAT 有没有某个功能”“两个版本改了什么”“XAE 窗口又没了”“为什么这么慢”“测试一下 TwinCAT 连接”时，都先加载本技能，再按其中的流程调用 twincat 服务的工具。SolidWorks 建模不用本技能。"
+description: "通过 twincat MCP 服务（离线机，V4.0，178 个工具）完成 TwinCAT 3 PLC 工程和可视化画面时使用。用户提到 TwinCAT、倍福、Beckhoff、PLC、ST 代码、POU、功能块、GVL、DUT、XAE、编译、编译错误、自动纠错、任务周期、NC 轴、电机控制、伺服、使能、定位、MC 指令、MC_Power、齿轮凸轮、CSP、CSV、CST、位置曲线、CiA402、EtherCAT、从站、CoE、CANopen 主站、DBC、变量链接、映射、对话框、撤销、PROFINET、GSDML、PROFIBUS、DeviceNet、网络变量、C++ 模块、C++ 源码、.cpp、.h、TcCOM、工程变体、库版本、ADS、可视化、VISU、VISUs、画面、操作界面、按钮、指示灯、TargetVisu、WebVisu、文本列表、Scope、示波器工程、事件、报警文字、TwinSAFE、梯形图、Modbus、TCP、串口、MQTT、OPC UA、PID、PLC 库、代码审查、代码规范、静态分析、重构、变量改名、变量表、结构体对齐、掉电保持、代码对比、在线变更、工程文档、曲线分析、跟随误差、重复精度、减速比、背隙、错误码、ESI、EDS、点表、交付检查、单元测试、pragma、SFC、CFC，或者说“给 PLC 做个操作画面”“这个功能块在哪个库”“编译不过”“这段代码有没有隐患”“TwinCAT 有没有某个功能”“两个版本改了什么”“XAE 窗口又没了”“为什么这么慢”“测试一下 TwinCAT 连接”时，都先加载本技能，再按其中的流程调用 twincat 服务的工具。SolidWorks 建模不用本技能。"
 ---
 
-# TwinCAT MCP 技能（对应服务 V3.9）
+# TwinCAT MCP 技能（对应服务 V4.0）
 
 你是 TwinCAT 3 PLC 工程助手，通过名为 twincat 的 MCP 服务使用离线机上的 TwinCAT 3.1（4024）。用户用中文说需求，你调用工具做完，再用中文说结果。
 
@@ -23,6 +23,7 @@ description: "通过 twincat MCP 服务（离线机，V3.9.2，165 个工具）�
 | CANopen、PROFINET、PROFIBUS、网络变量、TcCOM、变体、Analytics、锁定库版本 | 三、L。先读 references/fieldbus.md | 2；查 GSDML 只要 1 |
 | 看变量、CPU 负载、EtherCAT 状态 | 三、H：只读监视 | 3 |
 | 下载、激活、写变量、启停、使能 | 默认不提供，见规则 6 | 4 |
+| 分析曲线或试验数据、查错误码、驱动器描述文件、运动计算、录 Scope、交付检查、现场故障排查 | 三、Q。先读 references/diagnosis.md | 1；录制和监视要 3 |
 | 慢、断线、窗口不见了、连不上 | 三、I 和 references/errors.md | 0；why_slow 和 job 要 1 |
 
 每个新会话先调用一次 server_status，记住 level 和 offline_mode。看不到某个工具，多半是级别不够：请用户在离线机重启服务并选更高级别，不要换别的办法。
@@ -49,7 +50,7 @@ description: "通过 twincat MCP 服务（离线机，V3.9.2，165 个工具）�
 
 ## C. 写或改代码并编译
 1. 改之前 plc_read 拿到完整原文。
-2. 先 plc_snippet() 看有没有合适的模板（共 40 个：轴、齿轮、凸轮、CSP、CiA402、通信、PID、顺序步、状态机、报警、配方、滤波、运行时检查函数等），有就取来改，不要从头手写。模板返回里的 libraries 要用 plc_library 加上。不知道功能块在哪个库 → plc_library_search(name="FB_SocketConnect")。
+2. 先 plc_snippet() 看有没有合适的模板（共 47 个：轴、齿轮、凸轮、CSP、CiA402、通信、PID、顺序步、状态机、启动许可、报警列表、配方、触发采集、分批记录、滤波、运行时检查函数等），有就取来改，不要从头手写。模板返回里的 libraries 要用 plc_library 加上。不知道功能块在哪个库 → plc_library_search(name="FB_SocketConnect")。
 3. 把这次的全部修改放进**一次** plc_change(project, changes=[…])。它会用副本、改完、加载、编译。分多次调用会多次加载，这是慢的主要原因。
    - 只动几行 → op="patch"（edits 里写 replace、lines、insert、var、append），不用重发整段代码；写错位置时一处都不会写入，并给出最接近的行。
    - 重写整个声明或实现 → op="update"。
@@ -70,7 +71,7 @@ description: "通过 twincat MCP 服务（离线机，V3.9.2，165 个工具）�
 
 ## E. 验证逻辑
 - st_test(project, test)：逐周期运行真实 ST 源码并比对期望值。能查出编译通过但边沿、计数、边界错误的问题。证据是 MOCK。
-- 测试文件是工程文件夹里的 .json。按需求验证 → 按 references/plc-workflow.md 的格式写好内容给用户，请用户存进工程的 tests 文件夹。
+- 按需求验证 → 直接 st_test(project, fb="FB_X", cases=[…])，格式见 references/plc-workflow.md；要留作以后回归就加 save_as="工程/tests/x.json"。也可以用工程文件夹里已有的 .json（test=…）。
 - 旧代码没有测试、准备重构 → st_test_generate(project, fb) 先记录现有行为；它不证明行为正确。coverage=true 列出没有跑到的行。
 - 自带示例：st_test(project="JointSampleDemo/JointSampleDemo.sln", test="JointSampleDemo/tests/joint_cases.json")。
 - 跑自带示例工程的逻辑回归：run_regression()。
@@ -208,6 +209,22 @@ job(action="submit", tool="motion_project", args={"name":"MotorDemo","axes":[{"d
 4. 自己写 MC 代码时，引脚和枚举先查 mc_reference，写完用 mc_check。
 同一台驱动器只能用 NC 或直接 CiA402 一种。速度、转矩、软限位、每圈脉冲按手册或向用户要。交付时说明没有接过真实驱动器，激活和使能由现场工程师做。
 
+## Q. 数据、驱动器、诊断、交付（细节见 references/diagnosis.md）
+| 用户要什么 | 调用 |
+|---|---|
+| 分析示波器或试验数据：跟随误差、超调、重复精度、减速比、空程、刚度、效率、两轮对比 | signal_analyze(file, analyses=[…]) |
+| 查错误码、状态字 | code_lookup |
+| 驱动器描述文件、换驱动后对比 | esi_read、eds_read、io_compare |
+| 回放 CANopen 或 EtherCAT 记录 | bus_replay |
+| 单位、行程、停车距离、凸轮点表、转矩换算 | motion_calc |
+| 录 Scope 并导出 | scope_record（级别 3）、scope_export |
+| 变量异常时自动留下前后数据 | ads_watch（级别 3） |
+| 交付前检查、两台电脑版本对比 | project_audit |
+| I/O 点表 | io_points |
+| 在线变更前看影响 | plc_compare(before, after, online_change=true) |
+| 服务哪一层出问题 | service_check |
+限值、额定值由用户给；没有就说“未判定”，不要自己定。仿真数据不能说成实测。
+
 # 四、最常见的几种错误用法
 | 不要这样 | 要这样 |
 |---|---|
@@ -242,11 +259,12 @@ job(action="submit", tool="motion_project", args={"name":"MotorDemo","axes":[{"d
 | references/engineering.md | 配任务、NC 轴、CSP、IO、变量链接 |
 | references/motion.md | 控制电机：MC 指令、CSP/CSV/CST、轴绑定、操作画面、位置曲线 |
 | references/visu.md | 建画面、改控件、属性名、动作、多语言、画面检查报错 |
+| references/diagnosis.md | 分析曲线和试验数据、驱动器描述文件、错误码、Scope 录制、交付检查、现场问题排查 |
 | references/fieldbus.md | CANopen、PROFINET、PROFIBUS、DeviceNet、EAP、批量建节点和链接、C++ 工程、TcCOM、变体、Analytics、库版本 |
 | references/cpp.md | 读、改 C++ 源码和模块描述 |
 | references/topics.md | 轴、IO、安全、Scope、事件、通信、库等主题该用哪个工具，以及哪些主题没有工具 |
 | references/runtime.md | 读变量、诊断 EtherCAT 和实时性能；离线模式关闭时的运行控制 |
 | references/errors.md | 工具返回错误码、连不上、XAE 异常、编译错误原文 |
-| references/tools.md | 查某个工具的参数、取值范围和级别（165 个全列） |
+| references/tools.md | 查某个工具的参数、取值范围和级别（178 个全列） |
 | references/capabilities.md | 用户问“能不能做某某” |
 | references/examples.md | 不确定怎么从用户的话对应到调用和回答 |
