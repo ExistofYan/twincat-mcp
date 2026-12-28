@@ -149,11 +149,42 @@ def errors(a=None):
     return {'total': len(items), 'counts': cnt, 'matched': len(hit), 'truncated': len(hit) > len(top), 'items': top}
 
 
+EVENT = '''<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='Application Error'/><EventID Qualifiers='0'>1000</EventID>
+<TimeCreated SystemTime='2026-12-28T01:30:00.000000000Z'/></System><EventData><Data>TcXaeShell.exe</Data><Data>15.0.0.0</Data><Data>5a000000</Data>
+<Data>TwinCAT System Manager.dll</Data><Data>3.1.0.4394</Data><Data>6aba6281</Data><Data>c0000005</Data><Data>{offset}</Data><Data>{pid:x}</Data><Data>{born:x}</Data>
+<Data>C:\\x\\TcXaeShell.exe</Data><Data>C:\\TwinCAT\\3.1\\x\\TwinCAT System Manager.dll</Data><Data>id</Data></EventData></Event>'''
+
+
+def crash(name, a):
+    """XAE ends in the middle of an operation. The plan is a file: {ops, times, mode, normal_only, record}."""
+    f = Path(ROT + '.crash') if ROT else None
+    plan = json.loads(f.read_text()) if f and f.exists() else None
+    if not plan or name not in plan['ops'] or plan.get('normal_only') and a.get('plain') or plan['times'] < 1:
+        return
+    plan['times'] -= 1
+    f.write_text(json.dumps(plan))
+    if name == 'new_project':
+        os.makedirs(a['dir'])                # XAE has already made the folder
+    pid = state['pid']
+    if plan.get('record', True):
+        with open(ROT + '.events', 'a', encoding='utf-8') as e:
+            e.write(EVENT.format(offset='00bce808' if plan['times'] % 2 else '00b1d5f3', pid=pid, born=pid * 10))
+    if plan.get('mode') == 'reporting':     # the process is still listed while Windows writes the dump; the call never returns
+        me(reporting=True)
+        time.sleep(60)
+    rot_save([r for r in rot() if r['pid'] != pid])
+    state.update(started=False, solution=None)
+    if plan.get('mode') == 'rpc':           # as reported: XAE_FAILED with the RPC error of the lost server
+        fail('XAE_FAILED', f'XAE 操作 {name} 失败：远程过程调用失败。 (异常来自 HRESULT:0x800706BE)')
+    fail('XAE_DIED', 'XAE 进程已退出')
+
+
 def op(name, a):
     fault = os.environ.get('FAKE_XAE_FAULT', '')
     flag = Path(ROT + '.fault') if ROT else None
     if flag and flag.exists():
         fault = flag.read_text()
+    crash(name, a)
     if fault == 'busy' and name in ('build', 'open', 'sync_text'):
         flag.unlink()
         fail('XAE_BUSY', 'XAE 正忙或有对话框打开', '到离线机处理对话框后重试')
@@ -584,7 +615,7 @@ def op(name, a):
         return {'logout': True, 'plc': a['project_path']}
     if name == 'quit':
         closed = False
-        if a.get('close_xae') and (state.get('owned') or a.get('owned')):
+        if a.get('close_xae') and (state.get('owned') or a.get('owned')) and not (me() or {}).get('sticky'):
             rot_save([r for r in rot() if r['pid'] != state.get('pid')])
             closed = True
         return {'quit': True, 'xae_closed': closed}

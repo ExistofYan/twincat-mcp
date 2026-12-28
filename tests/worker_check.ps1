@@ -119,6 +119,33 @@ ${function:Get-Panes} = $panesWas
 $mine.Solution.Projects = $null
 Check ((Wait-Project @() 20).state -eq 'empty') 'wait: no project at all'
 $mine.Solution.Projects = $goodList; Find-SysManager; $mine.Cmds.Clear()
+# 4.1: XAE ends while a PLC is made; the second template must not hide it
+$tplFile = Join-Path $tmp 'T.tsproj'; Set-Content $tplFile 't'
+$rpc = New-Object Runtime.InteropServices.COMException 'The remote procedure call failed.', -2147023170
+$new = New-Dte '' $true
+$new.Solution | Add-Member ScriptMethod Create { param($d, $n) $this.IsOpen = $true }
+$new.Solution | Add-Member ScriptMethod AddFromTemplate { param($t, $d, $n) $this.Opens++ }
+$new.Solution | Add-Member ScriptMethod SaveAs { param($f) }
+$script:tried = 0
+$new.Solution.Sm.Tree['TIPC'] | Add-Member ScriptMethod CreateChild { param($n, $s, $b, $i) $script:tried++; throw $script:boom }
+$keepDte = @($script:dte, $script:sm); $script:dte = $new; $script:CALM_S = 0; $script:CALM_GENTLE_S = 0
+$script:boom = $rpc
+Check ((Code { Invoke-Op 'new_project' (A @{ dir = (Join-Path $tmp 'N1'); name = 'N1'; plc_name = 'P'; templates = @($tplFile); workspace_root = $tmp }) }) -eq 'XAE_DIED' -and $script:tried -eq 1) 'new project: a lost server is a crash, no second template is tried'
+$script:boom = New-Object Exception 'template not found'; $script:tried = 0; $new.Solution.IsOpen = $false
+Check ((Code { Invoke-Op 'new_project' (A @{ dir = (Join-Path $tmp 'N2'); name = 'N2'; plc_name = 'P'; templates = @($tplFile); workspace_root = $tmp; plain = $true }) }) -eq 'XAE_FAILED' -and $script:tried -eq 2) 'new project: an ordinary error still tries the second template'
+$new.Solution.IsOpen = $true; $new.Documents = @((A @{ Saved = $false; FullName = 'X' }))
+$new | Add-Member NoteProperty Quits 0; $new | Add-Member NoteProperty UserControl $true
+$new | Add-Member ScriptMethod Quit { $this.Quits++ }
+$r = Invoke-Op 'quit' (A @{ close_xae = $true; owned = $true; discard = $true })
+Check (-not $r.xae_closed -and $new.Quits -eq 0 -and $new.Solution.Closes -eq 0) 'quit: with an unsaved file XAE stays open'
+$new.Documents = $null
+Check ((Code { Invoke-Op 'quit' (A @{ close_xae = $true; owned = $true }) }) -eq 'XAE_FAILED' -and $new.Quits -eq 0) 'quit: open files that cannot be read count as unsaved'
+$new.Documents = @()
+$r = Invoke-Op 'quit' (A @{ close_xae = $true; owned = $true; discard = $true })
+Check ($r.xae_closed -and $new.Quits -eq 1 -and $new.Solution.Closes -eq 1) 'quit: the solution that did not load is closed without saving, then XAE'
+$w0 = [Diagnostics.Stopwatch]::StartNew(); Wait-Shell 0
+Check ($w0.Elapsed.TotalSeconds -lt 5) 'a new XAE is used after three answers in a row'
+$script:dte = $keepDte[0]; $script:sm = $keepDte[1]
 
 $pane = A @{ Guid = '{1BD8A850-02D1-11D1-BEE7-00A0C913D1F8}'; Text = 'old'; TextDocument = $null }
 $pane | Add-Member ScriptMethod Clear { $this.Text = '' }

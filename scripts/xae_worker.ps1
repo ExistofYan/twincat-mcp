@@ -59,7 +59,7 @@ namespace TcMcp {
       }
       return 0;
     }
-    public static RotEntry[] List(string[] progids) {
+    public static RotEntry[] List(string[] progids, int[] skip) {
       List<RotEntry> found = new List<RotEntry>();
       IRunningObjectTable t; IBindCtx ctx; IEnumMoniker e;
       Marshal.ThrowExceptionForHR(GetRunningObjectTable(0, out t));
@@ -70,7 +70,7 @@ namespace TcMcp {
         string name;
         try { m[0].GetDisplayName(ctx, null, out name); } catch { continue; }
         int pid = ParsePid(name, progids);
-        if (pid == 0 || found.Exists(delegate(RotEntry x) { return x.Pid == pid; })) continue;
+        if (pid == 0 || Array.IndexOf(skip, pid) >= 0 || found.Exists(delegate(RotEntry x) { return x.Pid == pid; })) continue;
         object o = null;
         try { t.GetObject(m[0], out o); } catch { }
         found.Add(new RotEntry { Pid = pid, Name = name, Dte = o });
@@ -159,6 +159,25 @@ function Need-Dte {
 $UNLOADED = '{67294A52-A4F0-11D2-AA88-00C04F688DDE}'       # what EnvDTE gives as the kind of a project that is not loaded
 $LOAD_ERROR = '(?i)未将对象引用设置到对象的实例|Object reference not set to an instance|Objektverweis wurde nicht auf eine Objektinstanz'
 $script:SETTLE_MS = 1000; $script:LOOK_S = 3; $script:SURE_S = 12
+$script:CALM_S = 0.5; $script:CALM_GENTLE_S = 5      # after opening: no question to the TwinCAT project before that; it may still be building itself up
+
+# A new XAE answers before all of its packages are loaded. Wait until it has answered several times in a row.
+function Wait-Shell([int]$rest_ms) {
+    $w = [Diagnostics.Stopwatch]::StartNew()
+    $good = 0
+    while ($good -lt 3 -and $w.Elapsed.TotalSeconds -lt 60) {
+        try { $null = $script:dte.Version; $null = $script:dte.Solution.IsOpen; $good++ } catch { $good = 0 }
+        Start-Sleep -Milliseconds 300
+    }
+    if ($rest_ms) { Start-Sleep -Milliseconds $rest_ms }
+}
+
+function Get-HResult($e) {
+    while ($e.InnerException) { $e = $e.InnerException }
+    try { return ('0x{0:X8}' -f $e.HResult) } catch { return '' }
+}
+$LOST = @('0x800706BA', '0x800706BE', '0x80010108', '0x800401FD')
+function Test-Lost($e) { return (($LOST -contains (Get-HResult $e)) -or (Test-XaeGone)) }
 
 function Find-SysManager {
     $script:sm = $null
@@ -196,12 +215,15 @@ function Get-ProjectStates {
 }
 
 # Wait until the TwinCAT project answers. Ends early when it is clear that it will not: state is loaded, unloaded, error, empty or timeout.
-function Wait-Project($was, [int]$seconds) {
+function Wait-Project($was, [int]$seconds, [bool]$gentle = $false) {
     $w = [Diagnostics.Stopwatch]::StartNew()
     $r = @{ state = 'timeout'; projects = @(); output = '' }
-    $bad = $null; $since = 0; $grew = 0; $look = 0; $say = 10; $pause = 250
+    $bad = $null; $since = 0; $grew = 0; $look = 0; $say = 10; $pause = $(if ($gentle) { 1000 } else { 250 })
+    $script:sm = $null; $script:tcProject = $null
+    Start-Sleep -Milliseconds ([int](1000 * $(if ($gentle) { $script:CALM_GENTLE_S } else { $script:CALM_S })))
     while ($true) {
         Find-SysManager
+        if (-not $script:sm -and (Test-XaeGone)) { Fail 'XAE_DIED' 'XAE 在加载工程时退出' '' }
         if ($script:sm) { $r.state = 'loaded'; break }
         $t = $w.Elapsed.TotalSeconds
         if ($t -ge $look) {
@@ -433,11 +455,14 @@ function Get-Errors([int]$max, [string]$level = '', [string]$text = '') {
 # ------------------------------------------------------------------ instances, documents, build output
 function Get-Unsaved($dte) {
     $list = New-Object System.Collections.ArrayList
-    foreach ($d in $dte.Documents) { if (-not $d.Saved) { [void]$list.Add([string]$d.FullName) } }
+    $docs = $dte.Documents
+    if ($null -eq $docs) { Fail 'XAE_FAILED' '读不到 XAE 中打开的文件，不能确定有没有未保存的内容' '请用户在 XAE 中核对' }
+    foreach ($d in $docs) { if (-not $d.Saved) { [void]$list.Add([string]$d.FullName) } }
     return ,$list.ToArray()
 }
 
-function Get-Rot($progids) { return [TcMcp.Rot]::List([string[]]$progids) }
+$script:skipPids = @()        # XAEs that have crashed but are still listed: asking one of them would never return
+function Get-Rot($progids) { return [TcMcp.Rot]::List([string[]]$progids, [int[]]$script:skipPids) }
 
 function Get-Instances($progids) {
     $list = New-Object System.Collections.ArrayList
@@ -795,7 +820,7 @@ $DETAIL_OPS = @('open', 'create', 'delete', 'rename', 'consume', 'link', 'unlink
 function Get-FailureDetail([string]$op) {
     $h = @{}
     if ($script:xmlError) { $h.xml_error = $script:xmlError }
-    if ($op -eq 'open' -and $script:loadDetail) { foreach ($k in $script:loadDetail.Keys) { $h[$k] = $script:loadDetail[$k] } }
+    if ('open', 'new_project' -contains $op -and $script:loadDetail) { foreach ($k in $script:loadDetail.Keys) { $h[$k] = $script:loadDetail[$k] } }
     if ($script:sm -and $DETAIL_OPS -contains $op) {
         Set-RetryLimit 2000
         try { $t = Get-SysMessages; if ($t) { $h.system_messages = $t; $h.system_messages_note = '系统管理器最近的消息，可能包含更早操作留下的内容' } } catch { }
@@ -1017,13 +1042,14 @@ function Invoke-Op([string]$op, $a) {
             }
             return $h
         }
-        'instances' { return @{ instances = (Get-Instances $a.progids) } }
+        'instances' { $script:skipPids = @($a.skip | Where-Object { $_ }); return @{ instances = (Get-Instances $a.progids) } }
         'start' {
             # mode attach: the XAE with exactly this PID, chosen by the server. mode new: create one.
             if ($script:dte) {
                 try { $null = $script:dte.Version; return (Get-Status) } catch { $script:dte = $null; $script:sm = $null; $script:xaePid = 0 }
             }
             $problems = New-Object System.Collections.ArrayList
+            $script:skipPids = @($a.skip | Where-Object { $_ })
             if ([string]$a.mode -ne 'new') {
                 Set-RetryLimit 20000
                 $hit = $null
@@ -1068,6 +1094,7 @@ function Invoke-Op([string]$op, $a) {
                     }
                     if (-not $script:xaePid) { [void]$problems.Add('没有得到新 XAE 的进程号') }
                 } catch { [void]$problems.Add('MainWindow：' + $_.Exception.Message) }
+                Wait-Shell $(if ($a.gentle) { 5000 } else { 0 })
                 # Files are edited on disk by the server; without this XAE asks for each changed file.
                 try {
                     $p = $script:dte.Properties('Environment', 'Documents')
@@ -1117,7 +1144,7 @@ function Invoke-Op([string]$op, $a) {
             try { $was = Get-Panes } catch { }
             Send-Progress 'XAE 正在打开方案'
             if ($a.plain) { $null = $script:dte.Solution.Open($path) } else { $null = With-Quiet { $script:dte.Solution.Open($path) } }
-            $w = Wait-Project $was ([int]$(if ($a.wait_s) { $a.wait_s } else { 150 }))
+            $w = Wait-Project $was ([int]$(if ($a.wait_s) { $a.wait_s } else { 150 })) ([bool]$a.plain)
             $reloaded = $null
             if ($w.state -eq 'unloaded') {
                 Send-Progress 'TwinCAT 工程处于卸载状态，正在让 XAE 重新加载它'
@@ -1290,6 +1317,8 @@ function Invoke-Op([string]$op, $a) {
             $un = @()
             if ($a.close_xae -and $script:dte) { $un = Get-Unsaved $script:dte }
             if ($a.close_xae -and $script:dte -and ($script:owned -or $a.owned) -and $un.Count -eq 0) {
+                # Its project did not load, so there is nothing in it to save. Without this XAE may stop at "save changes?".
+                if ($a.discard) { try { if ($script:dte.Solution.IsOpen) { $script:dte.Solution.Close($false) } } catch { } }
                 try { $script:dte.UserControl = $false; $script:dte.Quit(); $closed = $true } catch { }
             }
             return @{ quit = $true; xae_closed = $closed }
@@ -1313,16 +1342,22 @@ function Invoke-Op([string]$op, $a) {
             $script:sm = $null
             $null = New-Item -ItemType Directory -Path $dir -Force
             $script:dte.Solution.Create($dir, $name)
+            $was = @()
+            try { $was = Get-Panes } catch { }
             $null = $script:dte.Solution.AddFromTemplate($tpl, (Join-Path $dir $name), $name)
-            Find-SysManager
-            if (-not $script:sm) { Fail 'XAE_FAILED' '工程已创建，但没有找到 TwinCAT 系统管理器' '在离线机 XAE 中查看' }
+            $w = Wait-Project $was 60 ([bool]$a.plain)
+            if (-not $script:sm) { $script:loadDetail = $w; Fail 'PROJECT_LOAD_FAILED' ('工程已创建，但 TwinCAT 系统管理器没有出来（等了 ' + $w.seconds + ' 秒）') '看 detail.output 里 XAE 自己的报错' }
             $plcTpl = $null
             if ($a.plc_name) {
                 $tipc = $script:sm.LookupTreeItem('TIPC')
                 $errs = New-Object System.Collections.ArrayList
                 foreach ($pt in @('Standard PLC Template.plcproj', 'Standard PLC Template')) {
                     try { $null = $tipc.CreateChild([string]$a.plc_name, 0, '', $pt); $plcTpl = $pt; break }
-                    catch { [void]$errs.Add($pt + '：' + $_.Exception.Message) }
+                    catch {
+                        # The second template in a dead XAE would only hide that the first one has ended it.
+                        if (Test-Lost $_.Exception) { Fail 'XAE_DIED' ('XAE 在新建 PLC 子工程时退出（' + (Get-HResult $_.Exception) + '）') '' }
+                        [void]$errs.Add($pt + '：' + $_.Exception.Message)
+                    }
                 }
                 if (-not $plcTpl) { Fail 'XAE_FAILED' ('PLC 工程创建失败：' + ($errs -join '; ')) '可在 XAE 中手动添加 Standard PLC Project' }
             }
@@ -1645,12 +1680,11 @@ while ($true) {
         } else {
             $inner = $_.Exception
             while ($inner.InnerException) { $inner = $inner.InnerException }
-            $hr = ''
-            try { $hr = '0x{0:X8}' -f $inner.HResult } catch { }
+            $hr = Get-HResult $inner
             $msg = [string]$inner.Message
             $code = 'XAE_FAILED'
             $hint = '查看离线机 XAE 窗口中的提示；必要时 xae_errors 读取错误列表'
-            if ('0x800706BA', '0x800706BE', '0x80010108', '0x800401FD' -contains $hr -or (Test-XaeGone)) { Forget-Xae; $code = 'XAE_DIED'; $hint = 'XAE 进程已退出或断开：用 xae_start 重新打开，再 xae_open' }
+            if ($LOST -contains $hr -or (Test-XaeGone)) { Forget-Xae; $code = 'XAE_DIED'; $hint = 'XAE 进程已退出或断开：用 xae_start 重新打开，再 xae_open' }
             elseif ($msg -match '(?i)licen') { $code = 'LICENSE'; $hint = '运行时缺少许可证：请在离线机 XAE 中手动生成 7 天试用许可证（需要输入验证码），然后重试' }
             elseif ($hr -eq '0x80010001' -or $msg -match '(?i)rejected|busy') { $code = 'XAE_BUSY'; $hint = 'XAE 正忙或有对话框打开：到离线机处理对话框后重试' }
             elseif ($msg -match '(?i)ADS|0x745|0x6\b|target') { $hint = '检查目标运行时是否启动、路由与 NetId（ads_status / xae_status）' }

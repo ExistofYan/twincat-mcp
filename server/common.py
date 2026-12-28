@@ -13,7 +13,7 @@ from pathlib import Path
 import gc, json, os, sys, threading, time, copy, re
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '4.0'
+VERSION = '4.1'
 gc.set_threshold(50000, 20, 20)     # parsed projects are large and hold no cycles: collect less often
 LAN = False
 SHARE = False          # kept for compatibility: True when level >= 1
@@ -209,7 +209,7 @@ DEFAULTS = {
     'confirm_timeout_s': 120,
     'xae': {'progids': ['TcXaeShell.DTE.15.0', 'TcXaeShell.DTE.17.0'], 'visible': True,
             'confirm_start': True, 'close_on_exit': False, 'prestart': 'reuse', 'allow_close': False,
-            'project_template': '', 'inplace_edit': True, 'auto_reload': True, 'auto_recover': True, 'busy_wait_s': 45, 'silent_mode': 'own'},
+            'project_template': '', 'inplace_edit': True, 'auto_reload': True, 'auto_recover': True, 'auto_restart': True, 'busy_wait_s': 45, 'silent_mode': 'own'},
     'ads': {'netid': '', 'timeout_ms': 3000, 'string_encoding': 'gbk', 'dll': ''},
     'control': {'write_allow': ['*'], 'write_deny': [], 'allowed_targets': ['local'],
                 'require_clean_build': True},

@@ -13,6 +13,7 @@ MARK = '@@TCX@@'
 DIALOGS = None          # set by tools.automation: the dialogs open in the XAE in use, read from outside
 GONE = None             # set by tools.automation: True when the XAE in use has exited; it also forgets it
 WATCH = None            # set by tools.automation: answers the one question that may be answered for the user; WATCH(op) -> True when it did
+DIED = None             # set by tools.automation: DIED(op, error) turns an error that a dead XAE has caused into XAE_DIED with the crash record
 COMMAND = None          # tests set a list, e.g. [sys.executable, 'fake_worker.py']
 
 
@@ -141,7 +142,13 @@ class Bridge:
         try:
             self.current = (op, time.time())
             with diag.span('xae_' + op):
-                return self._call(op, args, timeout)
+                try:
+                    return self._call(op, args, timeout)
+                except c.ToolError as e:
+                    if DIED and op not in ('quit', 'instances', 'start') and DIED(op, e, args):
+                        self.kill()
+                        self.pending = None
+                    raise
         finally:
             self.current = None
             self.lock.release()
@@ -202,7 +209,6 @@ class Bridge:
                     self.kill()
                     self.pending = None
                     c.STATE['xae_closed'] = False
-                    diag.event('xae_died', op_name=op, seconds=round(time.time() - started, 1))
                     raise c.ToolError('XAE_DIED', f'XAE 在执行 {op} 时退出（{int(time.time() - started)} 秒后发现）', '用 xae_start 重新打开，再 xae_open；没有保存的内容已丢失，磁盘文件不受影响', op=op, log=list(self.tail)[-8:])
                 watch(op)
                 continue
@@ -235,12 +241,12 @@ class Bridge:
             d['pending'] = {'op': self.pending[1], 'seconds': int(time.time() - self.pending[2])}
         return d
 
-    def stop(self, quit_xae=False, owned=False):
+    def stop(self, quit_xae=False, owned=False, discard=False):
         """End the worker. XAE itself stays open unless quit_xae is True and this worker created it."""
         closed = False
         if self.alive() and not self.pending:
             try:
-                closed = self.call('quit', {'close_xae': bool(quit_xae), 'owned': bool(owned)}, timeout=20).get('xae_closed', False)
+                closed = self.call('quit', {'close_xae': bool(quit_xae), 'owned': bool(owned), **({'discard': True} if discard else {})}, timeout=20).get('xae_closed', False)
             except c.ToolError:
                 pass
         self.kill()

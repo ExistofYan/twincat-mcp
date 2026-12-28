@@ -66,7 +66,8 @@ server_status 能返回，就说明前四层都通。端口 8000 是 SolidWorks 
 | XAE_CLOSED | XAE 被关掉了：先问用户，同意后 xae_start |
 | PROJECT_LOAD_FAILED | XAE 打开了方案，但 TwinCAT 工程没加载出来，已自动恢复过。看 tries 里 XAE 的报错、changed_since_last_load；用 workspace_history、workspace_undo 撤销可疑修改；restart_xae 有内容时先请用户处理。不要原样重复调用，处理后用 xae_open(force=true) |
 | PROJECT_FILE_BROKEN | 工程文件缺失或损坏，XAE 肯定打不开。看 problems 里的文件，用 workspace_undo 撤销 |
-| XAE_DIED | XAE 在执行操作时崩溃：xae_crash_log() 看原因，xae_start 新开，再 xae_open。磁盘上的文件不受影响 |
+| XAE_CRASHED | XAE 自己反复崩溃，已自动重开、换慢速方式试过。不是工程错误，不要改工程，不要重试。把 error 里的崩溃特征告诉用户，调用 xae_crash_log()，请用户在离线机双击 xae_crash_check.bat，按 docs/XAE崩溃处理.md 处理；处理后用 xae_open(force=true) |
+| XAE_DIED | XAE 在执行操作时崩溃，crash 里是 Windows 的记录。磁盘上的文件不受影响，没保存的内容已丢失。直接 xae_open，会自动重开、不用问用户；同一个操作第二次崩溃就停下，按 XAE_CRASHED 处理 |
 | CANCELLED | 任务按要求取消了；XAE 可能还在做完当前这一步，先 xae_status |
 | XAE_AMBIGUOUS | 有多个 XAE：把 candidates 给用户选，再 xae_start(pid=…) |
 | XAE_OTHER_PROJECT | 那个 XAE 正开着别的工程，不接管；用副本，或让用户选别的 |
@@ -100,7 +101,8 @@ server_status 能返回，就说明前四层都通。端口 8000 是 SolidWorks 
 
 ## 七、XAE 现象
 - **开了又关、窗口变多**：先 why_slow() 看时间线。常见原因是用别的服务或脚本启动、结束了 XAE。只用 xae_start / plc_change。
-- **窗口不见了**：xae_status 看窗口状态。被隐藏时，用户要求就 xae_show；进程已退出就 xae_crash_log 查原因，问过用户再开。
+- **窗口不见了**：xae_status 看窗口状态。被隐藏时，用户要求就 xae_show；进程已退出就 xae_crash_log 查原因：有崩溃记录可以直接再开，没有记录是用户关的，先问。
+- **版本号对不上**：TwinCAT 版本（3.1.4024.x）和各文件的文件版本（3.1.0.xxxx）是两套编号，不同不代表不匹配。看 xae_crash_log 的 components 里编译日期是否接近。不要建议只替换一个 DLL。
 - **长时间没有响应**：XAE 有对话框或正在编译。用 xae_dialog() 看内容。确认卡死时 xae_quit() 只断开连接，不关窗口，之后 xae_start 重新接上。
 - **attached=true**：复用了已打开的 XAE，是正常的。
 - 每次都重新加载工程：看 build.load_mode，把多处修改合并成一次 plc_change。

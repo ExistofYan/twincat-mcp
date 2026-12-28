@@ -250,6 +250,7 @@ def loading(k):
     k.ok('同一个 XAE' in r['recovered']['how'] and r['recovered']['moved_cache'] == ['.vs'] and k.n('launches') == 1, 'the project does not load: again in the same XAE')
     asked = []
     hook, c.CONFIRM_HOOK = c.CONFIRM_HOOK, lambda t, x: asked.append(t) or False
+    c.settings()['xae']['auto_restart'] = False
     broken.write_text('2')
     e = k.err('xae_open', solution=sln, force=True)
     k.ok(asked == ['重新启动 XAE'] and e['restart_xae'].startswith('没有重新启动') and k.n('launches') == 1 and k.call('xae_status')['pid'] == first, 'No at the machine: XAE is not restarted')
@@ -257,7 +258,8 @@ def loading(k):
     broken.write_text('2')
     r = k.call('xae_open', solution=sln, force=True)
     now = [x for x in k.desk.rows()]
-    k.ok(r['recovered']['how'] == '重新启动 XAE 后再打开' and len(now) == 1 and k.n('launches') == 2, 'the project does not load: one fresh XAE replaces the broken one')
+    c.settings()['xae']['auto_restart'] = True
+    k.ok(asked[-1] == '重新启动 XAE' and r['recovered']['how'] == '重新启动 XAE 后再打开' and len(now) == 1 and k.n('launches') == 2, 'the project does not load: one fresh XAE replaces the broken one')
     k.ok(not (ws / '.vs').exists(), 'the cache of XAE is moved away')
     k.ok(any(e['event'] == 'xae_progress' for e in diag.events()), 'a long load says what it is doing')
     k.ok(k.call('xae_build', force=True)['verdict'] in ('SUCCESS', 'FAILED'), 'work goes on in the new XAE')

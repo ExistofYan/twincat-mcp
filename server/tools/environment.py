@@ -1,7 +1,7 @@
 import os, sys, platform, struct
 from pathlib import Path
 import common as c
-from lib import offline
+from lib import crash, fs, offline
 
 
 def shell():
@@ -172,22 +172,26 @@ def license_info():
             'note': '这里只列出文件；运行时是否认可以激活结果为准（失败时 code=LICENSE）'}
 
 
-@c.tool('xae_crash_log', '读取 Windows 事件日志中最近与 TcXaeShell/TwinCAT 相关的崩溃和错误记录（Application Error、.NET Runtime、Windows Error Reporting）。XAE 意外退出时用它查原因，只读。',
-        params={'count': c.I('最多返回条数，默认 5', 1, 20)})
-def crash_log(count=5):
-    if os.name != 'nt':
-        return {'available': False}
-    import subprocess
-    prog = os.path.join(os.environ['SystemRoot'], 'System32', 'wevtutil.exe')
-    q = ("*[System[(Provider[@Name='Application Error'] or Provider[@Name='.NET Runtime'] or "
-         "Provider[@Name='Windows Error Reporting'] or Provider[@Name='Application Hang'])]]")
-    try:
-        r = subprocess.run([prog, 'qe', 'Application', '/q:' + q, '/c:200', '/rd:true', '/f:text'],
-                           capture_output=True, timeout=30)
-    except Exception as e:
-        raise c.ToolError('INTERNAL', '无法读取事件日志：' + str(e))
-    text = r.stdout.decode('mbcs', 'replace')
-    events = [b.strip() for b in text.split('Event[') if b.strip()]
-    hits = [e for e in events if any(k in e for k in ('TcXaeShell', 'TwinCAT', 'TCatSysManager', 'TcAds'))]
-    return {'found': len(hits), 'events': [('Event[' + e)[:1500] for e in hits[:count]],
-            'hint': '常见原因：工程文件不完整（缺 .tmc / PLC 实例信息）、XAE 扩展冲突、许可证或 .NET 组件损坏；用 tc_new_project 新建的工程排除工程本身的问题'}
+@c.tool('xae_crash_log', 'XAE 崩溃诊断，只读：读 Windows 事件日志里 TcXaeShell 的崩溃记录，按特征（模块、版本、偏移）归类计数，读最近一次崩溃转储指出出错位置和进程里的外来模块，列出 TwinCAT 组件的版本和编译日期，并给出结论和下一步。XAE 意外退出、XAE_DIED、XAE_CRASHED 时用它。',
+        params={'count': c.I('最多返回几条明细，默认 5', 1, 20), 'days': c.I('看最近几天，默认 30', 1, 365), 'dump': c.S('另一台电脑拷来的转储文件（.dmp/.hdmp/.mdmp），在 project、workspace 等目录里；默认自动找本机最近的一个', 400)})
+def crash_log(count=5, days=30, dump=None):
+    rows = crash.read_events(400, days * 86400)
+    if rows is None and not dump:
+        return {'available': False, 'history': crash.history().get('crashes', [])[-count:]}
+    rows = rows or []
+    path, d, problem = None, None, None
+    if dump:
+        path = fs.resolve(dump, kinds={'.dmp', '.hdmp', '.mdmp'})[1]
+    elif rows:
+        path = crash.newest_dump()
+    if path:
+        try:
+            d = crash.from_dump(path)
+        except (OSError, ValueError) as e:
+            problem = f'{path.name} 读不了：{type(e).__name__} {e}'
+    parts = crash.components(rows)
+    return {'found': len(rows), 'signatures': crash.summary(rows), 'events': [{k: v for k, v in r.items() if v and k != 'created'} for r in rows[:count]],
+            'conclusions': crash.verdict(rows, d), 'last_dump': d, 'dump_problem': problem, 'components': parts,
+            'components_note': 'TwinCAT 各个文件的文件版本号各自编号，本来就不相同，不能凭号码不同判断不匹配；同一次安装的文件编译日期应当接近，差几个月以上才可疑',
+            'seen_by_service': crash.history().get('crashes', [])[-count:],
+            'next': '按 docs/XAE崩溃处理.md 处理；双击 xae_crash_check.bat 可以逐步试出是哪一步崩溃' if rows else '没有崩溃记录：XAE 可能是被正常关闭的'}

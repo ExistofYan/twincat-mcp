@@ -9,7 +9,7 @@
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-2E86AB)
 ![Tools](https://img.shields.io/badge/MCP_tools-178-E4572E)
-![Checks](https://img.shields.io/badge/self--checks-1782_passed_(simulated)-F3A712)
+![Checks](https://img.shields.io/badge/self--checks-1822_passed_(simulated)-F3A712)
 ![License](https://img.shields.io/badge/license-MIT-4CAF50)
 
 <img src="docs/images/visu_axis.webp" alt="Generated operator screen for an NC axis" width="100%">
@@ -37,6 +37,7 @@
 | **Project configuration** | Task cycles, NC axes, variable links, libraries | Reads links back after linking; mappings can be exported, compared and restored |
 | **C++ modules** | Read and edit source, add inputs and outputs, build | Build errors point to file and line; generated code sections are protected |
 | **Runtime monitoring** | Read variables, sampling, triggered recording, Scope recording and export, EtherCAT state | Read-only; writing variables, downloads and start/stop are off by default |
+| **XAE crash recovery** | Reopens XAE after a crash and carries on; groups crash records and reads dumps | Stops after two crashes; only replaces an XAE it started itself with nothing unsaved. Steps for the machine: [XAE崩溃处理](docs/XAE崩溃处理.md) (Chinese) |
 | **Long jobs** | Queueing, recovery after a lost connection, cancelling | Results are retrieved with the same key, so nothing runs twice |
 
 All tools and parameters are in the [tool list](docs/工具清单.md) (Chinese). There is also a [demo website](https://twincat-mcp.netlify.app).
@@ -122,7 +123,7 @@ Then copy `client/skills/twincat-mcp` into your client's skills folder. The Skil
 
 | Check | Result |
 |---|---|
-| 1782 self-checks (XAE and ADS are **simulated**) | All passed |
+| 1822 self-checks (XAE and ADS are **simulated**) | All passed |
 | 300 engineering tasks (project copies, offline simulation and made-up data) | All ran through; 283 of them still need a check in a real environment. See the [results](docs/题库300题结果.xlsx) (Chinese) |
 | Real XAE | Some features were used and corrected from the feedback; the corrected version has not been fully retested. Run `onsite_check.bat` first |
 

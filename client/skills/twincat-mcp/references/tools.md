@@ -1,4 +1,4 @@
-# 全部工具与参数（V4.0，178 个）
+# 全部工具与参数（V4.1，178 个）
 
 **粗体**是必填参数，括号里是取值范围。级别累进：启动服务时选的级别及以下的工具才会出现。某个参数的详细格式用 twincat_describe(name) 查。
 
@@ -22,7 +22,7 @@
 | twincat_open_software | 无 | 仅打开 TwinCAT XAE Shell 窗口（不加载项目、不激活 PLC） |
 | twincat_running | 无 | 检查本机 XAE Shell 进程，只报告进程数量，不返回窗口标题 |
 | twincat_search | query | 按中文或英文关键词搜索当前可用的工具 |
-| xae_crash_log | count(1–20) | 读取 Windows 事件日志中最近与 TcXaeShell/TwinCAT 相关的崩溃和错误记录 |
+| xae_crash_log | count(1–20)、days(1–365)、dump | XAE 崩溃诊断：崩溃记录按特征计数、转储里的出错位置和外来模块、组件版本和编译日期、结论 |
 
 ## 级别 1 工程分析、工作区（87 个）
 

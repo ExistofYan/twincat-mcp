@@ -632,7 +632,7 @@ def main():
                 only = os.environ.get('TCMCP_SELFTEST')            # one part while working on it, for example check_v36
                 if not only:
                     tests(s)
-                for part in [only] if only else ['check_v3', 'check_v31', 'check_v32', 'check_v33', 'check_v34', 'check_v35', 'check_v36', 'check_v37', 'check_v38', 'check_v39', 'check_v40', 'check_bank']:
+                for part in [only] if only else ['check_v3', 'check_v31', 'check_v32', 'check_v33', 'check_v34', 'check_v35', 'check_v36', 'check_v37', 'check_v38', 'check_v39', 'check_v40', 'check_v41', 'check_bank']:
                     importlib.import_module(part).run(sys.modules[__name__], s)
                 if only:
                     return print('\nPASS', count, 'checks of', only)

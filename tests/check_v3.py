@@ -2,7 +2,7 @@
 import json, os, sys, threading, time
 from pathlib import Path
 import common as c
-from lib import ads, autofix, diag, fs, jobs, offline, stsim, winobs, xae_bridge
+from lib import crash, ads, autofix, diag, fs, jobs, offline, stsim, winobs, xae_bridge
 from tools import automation, engineering, repair
 
 FAULTS = []          # rows of the fault table, written to TCMCP_FAULT_REPORT when set
@@ -39,7 +39,7 @@ class Kit:
         """A service that has just started, on a desktop without any XAE."""
         automation.BRIDGE.kill()
         self.desk.save([])
-        for n in ('launches', 'opens', 'builds', 'syncs', 'fault'):
+        for n in ('launches', 'opens', 'builds', 'syncs', 'fault', 'crash', 'events'):
             f = Path(os.environ['FAKE_XAE_ROT'] + '.' + n)
             if f.exists():
                 f.unlink()
@@ -47,8 +47,11 @@ class Kit:
         c.STATE.update(changed_at=0.0, xae_changed_at=0.0, build=None, solution=None, opened_at=0.0, xae_closed=False)
         c.DIRTY.clear()
         winobs.reset(); diag.reset(); jobs.reset()
-        for f in (c.output_dir() / 'state').glob('jobs.json'):
-            f.unlink()
+        for n in ('jobs.json', 'xae_health.json'):
+            for f in (c.output_dir() / 'state').glob(n):
+                f.unlink()
+        crash._seen.clear(); automation.LAST.clear()
+        c.STATE.update(xae_crashed=None, load_failed=None)
         c.LEVEL, c.CONTROL = level, False
         self.desk.shown.clear()
 

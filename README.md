@@ -11,7 +11,7 @@ An MCP server and Agent Skill that let AI agents read, edit, test and build Twin
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-2E86AB)
 ![Tools](https://img.shields.io/badge/MCP_tools-178-E4572E)
-![Checks](https://img.shields.io/badge/self--checks-1782_passed_(simulated)-F3A712)
+![Checks](https://img.shields.io/badge/self--checks-1822_passed_(simulated)-F3A712)
 ![License](https://img.shields.io/badge/license-MIT-4CAF50)
 
 <img src="docs/images/visu_axis.webp" alt="自动生成的 NC 轴操作画面" width="100%">
@@ -39,6 +39,7 @@ An MCP server and Agent Skill that let AI agents read, edit, test and build Twin
 | **工程配置** | 任务周期、NC 轴、变量链接、库 | 链接后读回核对；变量映射可导出、比较、恢复 |
 | **C++ 模块** | 读写源码、增加输入输出、编译 | 编译错误对应到文件和行号；自动生成的代码段受保护 |
 | **运行监视** | 读变量、采样、条件触发记录、Scope 录制和导出、EtherCAT 状态 | 只读；写变量、下载、启停默认关闭 |
+| **XAE 崩溃恢复** | XAE 崩溃时自动重开并接着做；归类崩溃记录、读转储 | 连续两次就停，不无限重启；只替换服务自己启动、没有未保存内容的 XAE。处理步骤见 [XAE崩溃处理](docs/XAE崩溃处理.md) |
 | **长任务** | 排队、断线找回、取消 | 用同一个编号找回结果，不重复执行 |
 
 全部工具和参数见 [工具清单](docs/工具清单.md)，也可以看 [函数树](docs/函数树.txt) 或 [展示网站](https://twincat-mcp.netlify.app)。
@@ -124,7 +125,7 @@ cd twincat-mcp
 
 | 检查 | 结果 |
 |---|---|
-| 自检 1782 项（XAE 和 ADS 是**模拟**的） | 全部通过 |
+| 自检 1822 项（XAE 和 ADS 是**模拟**的） | 全部通过 |
 | 300 道工程题（工程副本、离线仿真和合成数据） | 全部跑通，其中 283 题还要在真实环境里确认，见 [逐题结果](docs/题库300题结果.xlsx) |
 | 真实 XAE | 部分功能用过并按反馈修正，修正后的版本还没有全部复测。请先运行 `onsite_check.bat` |
 

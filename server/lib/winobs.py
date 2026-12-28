@@ -52,6 +52,13 @@ class _Win:
         u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
 
     def pids(self):
+        return [p for p, _, exe in self.processes() if exe in EXES]
+
+    def crash_parents(self):
+        """Processes that Windows is writing a crash report for: WerFault.exe is their child."""
+        return {parent for _, parent, exe in self.processes() if exe == 'werfault.exe'}
+
+    def processes(self):
         snap = self.k.CreateToolhelp32Snapshot(2, 0)
         if not snap or snap == self.w.HANDLE(-1).value:
             return []
@@ -60,8 +67,7 @@ class _Win:
         try:
             ok = self.k.Process32FirstW(snap, self.ct.byref(e))
             while ok:
-                if e.exe.lower() in EXES:
-                    out.append(int(e.pid))
+                out.append((int(e.pid), int(e.parent), e.exe.lower()))
                 ok = self.k.Process32NextW(snap, self.ct.byref(e))
         finally:
             self.k.CloseHandle(snap)
@@ -205,6 +211,19 @@ def same_process(pid, created):
     if r is None:
         return False
     return True if created is None or r['created'] is None else r['created'] == created
+
+
+_reporting = {}          # pid -> when its crash report was first seen
+
+
+def crashing(pid, sure_s=2):
+    """True when XAE has crashed although its process is still listed: it stays until Windows has written the dump, or until
+    somebody closes the "has stopped working" window. Calls into it never return."""
+    api = _api()
+    if api is None or not hasattr(api, 'crash_parents') or pid not in api.crash_parents():
+        _reporting.pop(pid, None)
+        return False
+    return time.monotonic() - _reporting.setdefault(pid, time.monotonic()) >= sure_s
 
 
 def show(pid, only_if_hidden=False):

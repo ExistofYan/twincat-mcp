@@ -121,6 +121,9 @@ def main(mode):
     elif mode == 'onsite':
         import runpy
         runpy.run_path(str(c.ROOT / 'tests/onsite.py'), run_name='__main__')
+    elif mode == 'crash':
+        import runpy
+        runpy.run_path(str(c.ROOT / 'scripts/crash_check.py'), run_name='__main__')
     elif mode == 'bench_tools':
         import runpy
         sys.argv = [sys.argv[0]] + sys.argv[2:]
@@ -130,7 +133,7 @@ def main(mode):
     elif mode == 'diagnose':
         diagnose()
     else:
-        raise ValueError('local | lan | firewall | selftest | onsite | bench_tools | diagnose | docs')
+        raise ValueError('local | lan | firewall | selftest | onsite | crash | bench_tools | diagnose | docs')
 
 
 if __name__ == '__main__':

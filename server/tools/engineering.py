@@ -146,9 +146,36 @@ def new_project(name=None, plc_name=None, add_to_open=False):
     if d.exists():
         raise c.ToolError('OBJECT_EXISTS', '工作区已有同名文件夹：workspace/' + name, '换一个名字，或 workspace_delete 旧的')
     automation.ensure_started(explicit=True)
-    st = BRIDGE.call('new_project', {'dir': str(d), 'name': name, 'plc_name': plc_name, 'templates': _templates(),
-                                     'workspace_root': str(fs.AREAS['workspace'].resolve())},
-                     timeout=300)
+    args = {'dir': str(d), 'name': name, 'plc_name': plc_name, 'templates': _templates(), 'workspace_root': str(fs.AREAS['workspace'].resolve())}
+
+    def do(how, **more):
+        return BRIDGE.call('new_project', dict(args, **more), timeout=300)
+
+    def fresh():
+        """The half-made folder of the failed try goes to the trash; the work starts from nothing."""
+        args['plain'] = True
+        if d.exists():
+            to = fs.AREAS['workspace'] / '_trash' / (time.strftime('%Y%m%d_%H%M%S') + '_' + name + '_unfinished')
+            to.parent.mkdir(parents=True, exist_ok=True)
+            for i in range(10):             # XAE has just gone: its files may be held for a moment
+                try:
+                    d.rename(to)
+                    break
+                except OSError:
+                    if i == 9:
+                        raise c.ToolError('FILE_LOCKED', '上次没有建完的文件夹还被占用：workspace/' + name, '换一个工程名，或稍后再试')
+                    time.sleep(1)
+    tries, notes = automation._Tries(rel, False), []
+    st = tries.run('新建工程', do, None, fresh, notes)
+    if st is None:
+        try:
+            fresh()                         # the same name can be used again after the repair
+        except c.ToolError as e:
+            notes.append(e.error)
+        code, error, hint = tries.failure('新建工程', '看 tries 里 detail.output 的报错；模板见 twincat_environment')
+        raise c.ToolError(code, error if code == 'XAE_CRASHED' else 'XAE 没有建出 TwinCAT 工程', hint, **tries.extra(), restart_xae=notes[-1] if notes else None)
+    if tries.rows:
+        st['recovered'] = {'how': tries.how, 'before': [{k: x[k] for k in ('how', 'seconds', 'problem', 'crash') if x.get(k)} for x in tries.rows]}
     sln = f'workspace/{name}/{name}.sln'
     (d / '.tcmcp_checkout.json').write_text(json.dumps({'source': None, 'created': 'tc_new_project',
                                                         'time': time.strftime('%Y-%m-%d %H:%M:%S')}, ensure_ascii=False), encoding='utf-8')

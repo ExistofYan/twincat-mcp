@@ -32,6 +32,9 @@ class Desktop:
     def pids(self):
         return [r['pid'] for r in self.rows()]
 
+    def crash_parents(self):
+        return {r['pid'] for r in self.rows() if r.get('reporting')}
+
     def created(self, pid):
         return next((r['created'] for r in self.rows() if r['pid'] == pid), None)
 

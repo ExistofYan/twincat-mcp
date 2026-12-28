@@ -1,7 +1,7 @@
 """L2 XAE automation and L4 XAE deployment (activate / login), through the PowerShell DTE worker."""
 import json, os, re, shutil, threading, time
 import common as c
-from lib import diag, fs, loadcheck, tcobj, winobs
+from lib import crash, diag, fs, loadcheck, tcobj, winobs
 from lib import xae_bridge
 from lib.xae_bridge import BRIDGE
 
@@ -43,6 +43,7 @@ def _build_info():
 # open solution), the process list (PID, creation time, window) and the record of the XAE this
 # service started or attached to before. The record survives a restart of the worker or service.
 _start_lock = threading.Lock()
+CORPSE_S = 60            # how long a crashed XAE may take to disappear; it does not when somebody has to close the message of Windows first
 STARTING_S = 90          # a new XAE needs this long, at most, to publish itself
 
 
@@ -89,6 +90,24 @@ def _remember(pid, owned):
     if old.get('pid') == pid and old.get('created') == rec['created'] and old.get('loaded'):
         rec['loaded'] = old['loaded']
     _write_record(rec)
+    LAST['rec'] = rec
+
+
+LAST = {}                # the XAE used last; unlike the record it is kept when that XAE has gone
+
+
+def _is_dead(rec):
+    """True when the process does not exist any more or Windows is already writing its crash report. Not known counts as alive."""
+    return bool(rec and rec.get('pid')) and (winobs.same_process(rec['pid'], rec.get('created')) is False or winobs.crashing(rec['pid']))
+
+
+def _lost(rec):
+    """This XAE has gone. Crashed or closed: only a crash may be followed by a new one without asking."""
+    died = crash.find(rec['pid'], created=rec.get('created'))
+    diag.event('xae_crashed' if died else 'xae_closed_by_user', pid=rec['pid'], owned=rec.get('owned'))
+    LAST['rec'] = rec
+    _forget()
+    c.STATE.update(build=None, solution=None, opened_at=0, xae_closed=not died, xae_crashed=died)
 
 
 def _forget():
@@ -118,9 +137,13 @@ def _brief(i):
 
 def _instances():
     """Running XAEs: ROT entries joined with the process list. listed=False: not reachable through COM."""
+    snap = winobs.snapshot() or []
+    dead = [w['pid'] for w in snap if winobs.crashing(w['pid'], 0)]           # a call into one of these would never come back
     rot = {int(i['pid']): dict(i, listed=True) for i in
-           BRIDGE.call('instances', {'progids': c.settings()['xae']['progids']}, timeout=T_SHORT).get('instances') or []}
-    for w in winobs.snapshot() or []:
+           BRIDGE.call('instances', {'progids': c.settings()['xae']['progids'], 'skip': dead}, timeout=T_SHORT).get('instances') or [] if int(i['pid']) not in dead}
+    for w in snap:
+        if w['pid'] in dead:
+            continue
         rot.setdefault(w['pid'], {'pid': w['pid'], 'listed': False, 'readable': False, 'solution': None})
         rot[w['pid']].update({k: w[k] for k in ('created', 'title', 'state', 'session')})
     return list(rot.values())
@@ -205,7 +228,7 @@ def _ensure_started(visible, ask, attach_only, want, explicit, pid, new):
     cfg = c.settings()['xae']
     if BRIDGE.alive():
         st = BRIDGE.call('status', timeout=T_SHORT)
-        if st.get('started') and st.get('pid') and winobs.same_process(st['pid'], None) is False:       # the reference outlived the process
+        if st.get('started') and st.get('pid') and _is_dead({'pid': st['pid']}):       # the reference outlived the process
             BRIDGE.kill()
             c.STATE.update(build=None, solution=None, opened_at=0)
             st = {}
@@ -215,11 +238,8 @@ def _ensure_started(visible, ask, attach_only, want, explicit, pid, new):
             BRIDGE.stop()                   # another XAE was asked for; the current one stays open
             c.STATE.update(build=None, solution=None, opened_at=0)
     rec = _record()
-    closed = rec and winobs.same_process(rec['pid'], rec.get('created')) is False
-    if closed:
-        diag.event('xae_closed_by_user', pid=rec['pid'], owned=rec['owned'])
-        _forget()
-        c.STATE.update(build=None, solution=None, opened_at=0, xae_closed=True)
+    if rec and _is_dead(rec):
+        _lost(rec)
     if not new:
         hit, why = _find_existing(want, pid)
         if hit:
@@ -235,12 +255,14 @@ def _ensure_started(visible, ask, attach_only, want, explicit, pid, new):
             raise c.ToolError('XAE_NOT_RUNNING', '没有可复用的 XAE', '用 xae_start 新建')
     if c.STATE.get('xae_closed') and not explicit:
         raise c.ToolError('XAE_CLOSED', 'XAE 已被关闭（可能是用户关的），没有自动重新打开', '用户同意后调用 xae_start 或 xae_open')
-    if ask and cfg['confirm_start']:
+    again = c.STATE.get('xae_crashed') and (LAST.get('rec') or {}).get('owned')      # its start was agreed to; a crash does not take that back
+    if ask and cfg['confirm_start'] and not again:
         c.confirm('启动 XAE', '请求以自动化方式启动一个新的 TwinCAT XAE 窗口。\n不会自动激活配置或下载程序。')
     vis = cfg['visible'] if visible is None else visible
     diag.event('xae_launch_requested', visible=bool(vis))
     before = {r['pid'] for r in winobs.snapshot() or []}
-    st = BRIDGE.call('start', {'progids': cfg['progids'], 'mode': 'new', 'visible': bool(vis)}, timeout=T_OPEN)
+    st = BRIDGE.call('start', {'progids': cfg['progids'], 'mode': 'new', 'visible': bool(vis), 'gentle': crash.gentle(),
+                                'skip': [p for p in before if winobs.crashing(p, 0)]}, timeout=T_OPEN)
     if not st.get('pid'):                   # the window did not exist yet: the process that is new since the start is ours
         fresh = [r['pid'] for r in winobs.snapshot() or [] if r['pid'] not in before]
         st['pid'] = fresh[0] if len(fresh) == 1 else None
@@ -248,7 +270,7 @@ def _ensure_started(visible, ask, attach_only, want, explicit, pid, new):
             st['pid_problem'] = '没有得到新 XAE 的进程号；窗口观察和对话框功能暂时不能用，用 xae_status 查看'
     if st.get('pid'):
         _remember(st['pid'], True)
-    c.STATE['xae_closed'] = False
+    c.STATE.update(xae_closed=False, xae_crashed=None)
     row = winobs.find(st['pid']) if st.get('pid') else None
     # "Launch requested" and "window verified" are different facts; both are reported.
     st['window'] = row['state'] if row else ('visible' if st.get('window_visible') else 'unknown')
@@ -327,9 +349,21 @@ def _sources_ready(files):
     return bool(r.get('autoload'))
 
 
+def _failed_before(rel, stamp=None):
+    """The same files have just failed to load: answer at once instead of waiting for the same end."""
+    old = c.STATE.get('load_failed')
+    if old and old['solution'] == rel and old['stamp'] == (stamp or loadcheck.newest(rel)):
+        raise c.ToolError(old['code'], '这个工程刚才已经加载失败，之后文件没有修改过，没有再等一遍' if old['code'] == 'PROJECT_LOAD_FAILED' else
+                          'XAE 刚才打开这个工程时反复崩溃，没有再试一遍', old['hint'], **old['extra'])
+
+
 def _load(path, rel, reload, force):
-    """Load a solution in XAE. When XAE does not get the TwinCAT project loaded: once more without XAE's cache for this solution, then in a
-    fresh XAE (only in place of one this service started). When that fails too, say which files changed since it last worked."""
+    """Load a solution in XAE. Two things can go wrong, and they are treated differently.
+
+    XAE has crashed: its process is gone, nothing is left to close or to ask about. A new one is started at once and the solution is
+    loaded gently, with as few automation calls as possible. Twice at most.
+    XAE runs but the project did not load: once more without XAE's cache for this solution, then in a fresh XAE, only in place of
+    one this service started and without unsaved files. When that fails too, say which files changed since it last worked."""
     with diag.span('check_files'):
         found = loadcheck.check(rel)
         stamp = loadcheck.newest(rel)
@@ -337,51 +371,113 @@ def _load(path, rel, reload, force):
     if stop:
         raise c.ToolError('PROJECT_FILE_BROKEN', '工程文件有问题，XAE 打不开，没有让 XAE 去试：' + '；'.join(f'{i["file"]} {i["problem"]}' for i in stop[:5]),
                           _undo_hint(rel), problems=found[:30], changed_since_last_load=(loadcheck.changed(rel) or [])[:40])
-    old = c.STATE.get('load_failed')
-    if old and old['solution'] == rel and old['stamp'] == stamp and not force:
-        raise c.ToolError('PROJECT_LOAD_FAILED', '这个工程刚才已经加载失败，之后文件没有修改过，没有再等一遍', old['hint'], **old['extra'])
+    if not force:
+        _failed_before(rel, stamp)
     args = {'path': path, 'save_current': False, 'reload': reload, 'workspace_root': str(fs.AREAS['workspace'].resolve())}
-    tries = []
+    moved, notes = [], []
 
-    def attempt(how, **more):
-        t = time.time()
-        try:
-            st = BRIDGE.call('open', dict(args, **more), timeout=T_OPEN + 60)
-        except c.ToolError as e:
-            if e.code not in ('PROJECT_LOAD_FAILED', 'XAE_DIED') or e.code == 'XAE_DIED' and not tries:
-                raise
-            tries.append({'how': how, 'code': e.code, 'seconds': round(time.time() - t, 1), 'problem': e.error, 'detail': e.extra.get('detail')})
-            diag.event('project_load_failed', solution=rel, how=how, seconds=tries[-1]['seconds'], problem=e.error)
-            return None
-        if tries:
-            st['recovered'] = {'how': how, 'before': [{k: x[k] for k in ('how', 'seconds', 'problem')} for x in tries], 'moved_cache': moved}
+    def do(how, **more):
+        st = BRIDGE.call('open', dict(args, **more), timeout=T_OPEN + 60)
+        if tries.rows:
             diag.event('project_load_recovered', solution=rel, how=how)
         return st
-    moved, note = [], None
-    st = attempt('当前 XAE')
-    if st is None and c.settings()['xae'].get('auto_recover', True):
-        c.log(f'{rel} 没有加载出来，正在自动恢复')
+
+    def same_xae():
         args.update(reload=True, plain=True, wait_s=60)
-        if BRIDGE.alive():                  # it may have ended in the first try
-            BRIDGE.call('close', {'save': False}, timeout=T_SHORT)
-            moved = _move_cache(rel)
-            st = attempt('同一个 XAE 中关闭方案、移走缓存后再打开')
-        rec = _record()
-        if st is None and rec and rec.get('owned'):
-            note = _replace_xae(rec)
-            if not note:
-                moved += _move_cache(rel)
-                st = attempt('重新启动 XAE 后再打开')
+        BRIDGE.call('close', {'save': False}, timeout=T_SHORT)
+        moved.extend(_move_cache(rel))
+
+    def fresh():
+        args.update(reload=True, plain=True, wait_s=60)
+        moved.extend(_move_cache(rel))
+    tries = _Tries(rel, force)
+    st = tries.run('当前 XAE', do, same_xae, fresh, notes)
     if st is None:
         ch = loadcheck.changed(rel)
-        extra = {'tries': tries, 'problems': found[:30], 'changed_since_last_load': ch[:40] if ch is not None else None, 'moved_cache': moved, 'restart_xae': note}
-        hint = _undo_hint(rel, ch)
-        c.STATE.update(solution=None, opened_at=0, build=None, load_failed={'solution': rel, 'stamp': stamp, 'hint': hint, 'extra': extra})
-        raise c.ToolError('PROJECT_LOAD_FAILED', f'XAE 打开了方案，但 TwinCAT 工程加载失败（试了 {len(tries)} 次）', hint, **extra)
+        extra = dict(tries.extra(), problems=found[:30], changed_since_last_load=ch[:40] if ch is not None else None, moved_cache=moved, restart_xae=notes[-1] if notes else None)
+        code, error, hint = tries.failure('打开工程', _undo_hint(rel, ch), files_unchanged=ch == [])
+        c.STATE.update(solution=None, opened_at=0, build=None, load_failed={'solution': rel, 'stamp': stamp, 'code': code, 'hint': hint, 'extra': extra})
+        raise c.ToolError(code, error, hint, **extra)
     c.STATE['load_failed'] = None
+    if tries.rows:
+        st['recovered'] = {'how': tries.how, 'before': [{k: x[k] for k in ('how', 'seconds', 'problem', 'crash') if x.get(k)} for x in tries.rows], 'moved_cache': moved}
     if found:
         st['file_problems'] = found[:30]
     return st
+
+
+class _Tries:
+    """One piece of work that XAE may not survive, tried again within limits. Never more than two crashes or three attempts in one call."""
+
+    def __init__(self, solution, force=False):
+        self.solution, self.rows, self.how = solution, [], None
+        # Where the last calls have already ended in crashes, one more crash is enough to know.
+        self.crashes = 1 if crash.history().get('given_up', 0) >= 2 and not force else 2
+
+    def attempt(self, how, do, **more):
+        t = time.time()
+        rec = _record()
+        try:
+            r = do(how, **more)
+        except c.ToolError as e:
+            if e.code not in ('PROJECT_LOAD_FAILED', 'XAE_DIED') or e.code == 'XAE_DIED' and not (rec and rec.get('owned')):
+                raise                       # an XAE that the user had opened is not replaced by one of ours
+            self.rows.append({'how': how, 'code': e.code, 'seconds': round(time.time() - t, 1), 'problem': e.error, 'detail': e.extra.get('detail'),
+                              **({'crash': (e.extra.get('crash') or {}).get('signature') or '没有找到 Windows 崩溃记录'} if e.code == 'XAE_DIED' else {})})
+            diag.event('project_load_failed', solution=self.solution, how=how, seconds=self.rows[-1]['seconds'], problem=e.error)
+            return None
+        self.how = how
+        crash.ok()
+        return r
+
+    def died(self):
+        return bool(self.rows) and self.rows[-1]['code'] == 'XAE_DIED'
+
+    def run(self, how, do, same_xae, fresh, notes):
+        """do(how, **more) is the work. same_xae() prepares another try in the running XAE, fresh() one in a new XAE."""
+        gentle = crash.gentle()
+        st = self.attempt(how + ('（慢速方式）' if gentle else ''), do, **({'plain': True} if gentle else {}))
+        if st is not None or not c.settings()['xae'].get('auto_recover', True):
+            return st
+        c.log(f'{self.solution} 没有加载出来，正在自动恢复')
+        if not self.died() and same_xae and BRIDGE.alive():
+            try:
+                same_xae()
+                st = self.attempt('同一个 XAE 中关闭方案、移走缓存后再打开', do)
+            except c.ToolError as e:
+                if e.code != 'XAE_DIED':
+                    raise
+                self.rows.append({'how': '关闭没有加载成功的方案', 'code': e.code, 'seconds': 0, 'problem': e.error, 'crash': (e.extra.get('crash') or {}).get('signature')})
+        while st is None and len(self.rows) < 3 and sum(r['code'] == 'XAE_DIED' for r in self.rows) < self.crashes:
+            was = self.died()
+            why = _new_xae()
+            if why:
+                notes.append(why)
+                break
+            fresh()
+            st = self.attempt('XAE 崩溃，自动重开后用慢速方式再做' if was else '重新启动 XAE 后再打开', do)
+        if st is None and any(r['code'] == 'XAE_DIED' for r in self.rows):
+            crash.gave_up()
+        return st
+
+    def extra(self):
+        out = {'tries': self.rows}
+        if any(r['code'] == 'XAE_DIED' for r in self.rows):
+            out['crashes'] = [r['crash'] for r in self.rows if r.get('crash')]
+            out['repair'] = 'docs/XAE崩溃处理.md；离线机上双击 xae_crash_check.bat 收集版本、崩溃记录并逐步试出是哪一步崩溃'
+        return out
+
+    def failure(self, what, hint, files_unchanged=False):
+        """(code, error, hint): a crash of XAE and a project that does not load are different findings."""
+        dead = [r for r in self.rows if r['code'] == 'XAE_DIED']
+        if not dead:
+            return 'PROJECT_LOAD_FAILED', f'XAE 打开了方案，但 TwinCAT 工程加载失败（试了 {len(self.rows)} 次）', hint
+        seen = next((r['crash'] for r in reversed(dead) if r.get('crash')), None)
+        sure = files_unchanged or crash.in_new_project()
+        return ('XAE_CRASHED', f'{what}时 XAE 自己崩溃了 {len(dead)} 次（{seen or "没有找到 Windows 崩溃记录"}）' + ('，已自动重开并换慢速方式再试过' if len(self.rows) > 1 else '') + '，仍然不行',
+                ('工程文件可以排除：' + ('新建空工程时也崩溃过。' if crash.in_new_project() else '上次加载成功之后没有改过。') if sure
+                 else '还不能确定是工程文件还是 XAE 的问题：用 tc_new_project 新建一个空工程，也崩溃就是 XAE 的问题。')
+                + '不要反复重试。先看 xae_crash_log，再按 docs/XAE崩溃处理.md 处理；确实要再试时用 force=true')
 
 
 def _undo_hint(rel, changed=None):
@@ -392,29 +488,52 @@ def _undo_hint(rel, changed=None):
             + f'用 workspace_history(workspace="{ws}") 看最近的修改，workspace_undo(workspace="{ws}") 逐步撤销后再 xae_open')
 
 
-def _replace_xae(rec):
-    """A fresh XAE in place of the one this service started and in which the project does not load. The person at the machine is asked
-    unless the settings allow both closing and starting. Returns None, or why it was not done."""
-    cfg = c.settings()['xae']
-    if cfg['confirm_start'] or not cfg.get('allow_close'):
-        try:
-            c.confirm('重新启动 XAE', 'TwinCAT 工程在当前 XAE 中加载失败。\n\n是否关闭这个由本服务启动的 XAE，再新开一个重试？\n有未保存内容时不会关闭。')
-        except c.ToolError as e:
-            return '没有重新启动 XAE：' + e.error
-    with diag.span('close_broken_xae'):
-        closed = BRIDGE.stop(quit_xae=True, owned=True)
-        end = time.monotonic() + 20
-        gone = winobs.same_process(rec['pid'], rec.get('created')) is False
-        while closed and not gone and time.monotonic() < end:
-            time.sleep(0.5)
-            gone = winobs.same_process(rec['pid'], rec.get('created')) is False
-        diag.event('xae_replaced', pid=rec['pid'], closed=gone)
-        c.STATE.update(build=None, solution=None, opened_at=0)
-        if not gone:                        # never a second window next to one that is still there
-            return '原来的 XAE 没有关掉（可能有未保存内容或对话框），没有再开新的；请用户手动关闭它，再调用 xae_open(force=true)'
-        _forget()
-    ensure_started(ask=False, explicit=True, new=True)
+def _new_xae():
+    """A fresh XAE in place of the one this service started. Returns None, or why it was not done.
+
+    After a crash nothing is left to close, so nobody is asked. A running one is closed only without unsaved files; with
+    xae.auto_restart=false the person at the machine is asked first."""
+    rec, last = _record(), LAST.get('rec')
+    if rec and not rec.get('owned') or not rec and not (last and last.get('owned')):
+        return '这个 XAE 不是本服务启动的，没有替换它'
+    if rec and not _is_dead(rec):
+        cfg = c.settings()['xae']
+        if not cfg.get('auto_restart', True):
+            try:
+                c.confirm('重新启动 XAE', 'TwinCAT 工程在当前 XAE 中加载失败。\n\n是否关闭这个由本服务启动的 XAE，再新开一个重试？\n有未保存内容时不会关闭。')
+            except c.ToolError as e:
+                return '没有重新启动 XAE：' + e.error
+        with diag.span('close_broken_xae'):
+            closed = BRIDGE.stop(quit_xae=True, owned=True, discard=True)
+            end = time.monotonic() + 20
+            gone = _is_dead(rec)
+            while closed and not gone and time.monotonic() < end:
+                time.sleep(0.5)
+                gone = _is_dead(rec)
+            if not gone:                    # never a second window next to one that is still in use
+                c.STATE.update(build=None, solution=None, opened_at=0)
+                diag.event('xae_replaced', pid=rec['pid'], closed=False)
+                return '原来的 XAE 没有关掉（可能有未保存内容或对话框），没有再开新的；请用户手动关闭它，再调用 xae_open(force=true)'
+    old = rec or last or {}
+    with diag.span('wait_crash_report'):    # Windows may still be writing the dump; until then the dead process holds the files of the project
+        end = time.monotonic() + CORPSE_S
+        while old.get('pid') and winobs.same_process(old['pid'], old.get('created')) and time.monotonic() < end:
+            diag.touch('等 Windows 写完崩溃报告')
+            time.sleep(1)
+    diag.event('xae_replaced', pid=old.get('pid'), closed=True)
+    BRIDGE.kill()
+    _forget()
+    c.STATE.update(build=None, solution=None, opened_at=0)
+    try:
+        ensure_started(ask=False, explicit=True, new=True)
+    except c.ToolError as e:
+        return f'新的 XAE 没有启动成功：{e.code} {e.error}'
     return None
+
+
+def restart_after_crash():
+    """For work that goes on by itself after a crash. True when a new XAE runs."""
+    return bool(c.settings()['xae'].get('auto_recover', True) and (LAST.get('rec') or {}).get('owned') and c.STATE.get('xae_crashed') and _new_xae() is None)
 
 
 def _move_cache(rel):
@@ -731,8 +850,7 @@ def status():
         st.update(started=False, solution_open=False, plcs=[], xae_died=True, next='XAE 已退出：xae_start 会新开一个')
         st['layers'].update(dte_answers='no', solution_loaded='no', plc_reachable='no')
         BRIDGE.kill()
-        _forget()
-        c.STATE.update(build=None, solution=None, opened_at=0, xae_closed=True)
+        _lost(rec or {'pid': pid})
     st['worker'] = w
     st['xae_processes'] = snap
     st['last_build'] = _build_info()
@@ -756,7 +874,9 @@ def show():
         ('solution',), params={'solution': c.S('workspace/ 下的 .sln'), 'force': c.B('强制重新加载，默认 false')},
         group='automation', readonly=False)
 def open_solution(solution, force=False):
-    path, _ = _abs(solution, {'.sln'})
+    path, rel = _abs(solution, {'.sln'})
+    if not force and (c.STATE.get('load_failed') or {}).get('code') == 'XAE_CRASHED':
+        _failed_before(rel)                 # not even a new XAE is started for it
     ensure_started(want=path, explicit=True)
     return ensure_open(solution, force)
 
@@ -842,14 +962,47 @@ xae_bridge.WATCH = _watch
 def _gone():
     """True when the process of the XAE in use no longer exists. Not known counts as alive."""
     rec = _record()
-    if not rec or not rec.get('pid') or winobs.same_process(rec['pid'], rec.get('created')) is not False:
+    if not rec or not _is_dead(rec):
         return False
-    _forget()
-    c.STATE.update(build=None, solution=None, opened_at=0, xae_closed=True)
+    _lost(rec)
     return True
 
 
 xae_bridge.GONE = _gone
+_RPC = re.compile(r'(?i)0x800706B[AE]|0x80010108|RPC server is unavailable|remote procedure call failed|RPC 服务器不可用|远程过程调用失败|对象已与其客户端断开连接|disconnected from its clients')
+
+
+def _died(op, e, args):
+    """An error of a worker call. When XAE has crashed, whatever the call reported is only a consequence: say so, with the record
+    that Windows made of the crash. Returns True when the connection is of no use any more."""
+    last = LAST.get('rec')
+    if e.code in ('XAE_CLOSED', 'XAE_NOT_STARTED'):     # nothing was running: closed by the user, unless Windows says otherwise
+        if last and LAST.get('told') == (last.get('pid'), last.get('created')):
+            return False                    # this crash has been reported already
+        found = crash.find(last['pid'], created=last.get('created')) if last and last.get('pid') else None
+        if not found:
+            return False
+    elif e.code == 'XAE_DIED' or e.code in ('XAE_FAILED', 'PROJECT_LOAD_FAILED') and (_RPC.search(e.error or '') or _gone()):
+        found = crash.wait(last['pid'], last.get('created')) if last and last.get('pid') else None
+    else:
+        return False
+    if e.code != 'XAE_DIED':
+        e.extra['reported_as'] = {'code': e.code, 'error': e.error}
+    e.code = 'XAE_DIED'
+    e.error = f'XAE 在执行 {op} 时崩溃' + (f'：{found["signature"]}' if found else '或退出，Windows 事件日志里没有找到崩溃记录')
+    e.hint = '磁盘上的工程文件不受影响，XAE 里没有保存的内容已丢失。xae_open 会自动重开 XAE；连续两次就停止重试，看 xae_crash_log'
+    if found:
+        e.extra['crash'] = {k: found[k] for k in ('time', 'module', 'module_version', 'module_built', 'code', 'offset', 'signature') if found.get(k)}
+    LAST['told'] = (last.get('pid'), last.get('created')) if last else None
+    crash.note(op, found, (args or {}).get('plain'), c.STATE.get('solution'))
+    _forget()
+    c.STATE.update(build=None, solution=None, opened_at=0, xae_closed=False, xae_crashed=found or {'signature': None})
+    diag.event('xae_died', op_name=op, crash=found['signature'] if found else None)
+    c.log(f'XAE 崩溃：{op}，{found["signature"] if found else "没有崩溃记录"}')
+    return True
+
+
+xae_bridge.DIED = _died
 
 
 @c.tool('xae_dialog', '读取 XAE 当前弹出的对话框：标题、文字、按钮（XAE 卡住时也能用，不抢焦点）。press 按下一个按钮，只允许：对话框唯一的“确定/关闭”，或“取消”；'

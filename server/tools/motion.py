@@ -801,6 +801,24 @@ def _has(parent, name):
                 'overwrite': c.B('覆盖工程里以前由 motion_template 生成的对象，默认 false'),
                 'start_at': c.S('从这一步继续，前面的步骤跳过（只用于已有工程）：build 第一次编译，hardware 建主站和驱动器，bind 建轴并绑定，screen 全屏画面，final 清理重编。最后的清理重编和读回核对不能跳过', enum=tuple(START))}, group='automation', readonly=False)
 def motion_project(name=None, project=None, axes=None, io=None, master='EtherCAT Master', parts=None, cycle_ms=None, overwrite=False, start_at=None):
+    """The steps keep what is already there, so a crash of XAE in the middle costs one restart and not the whole work."""
+    more = dict(axes=axes, io=io, master=master, parts=parts, overwrite=overwrite)
+    try:
+        return _motion_project(name, project, cycle_ms=cycle_ms, start_at=start_at, **more)
+    except c.ToolError as e:
+        if e.code != 'XAE_DIED' or not e.extra.get('project') or not automation.restart_after_crash():
+            raise
+        first = {'step': e.extra.get('failed_step'), 'crash': (e.extra.get('crash') or {}).get('signature') or '没有找到 Windows 崩溃记录'}
+        sln = e.extra['project']
+    c.log(f'XAE 在“{first["step"]}”崩溃，已重开，接着做 {sln}')
+    if name and cycle_ms is None:
+        cycle_ms = 2
+    r = _motion_project(None, sln, cycle_ms=cycle_ms, start_at=start_at, **more)
+    r['resumed_after_crash'] = first
+    return r
+
+
+def _motion_project(name, project, axes, io, master, parts, cycle_ms, overwrite, start_at):
     if bool(name) == bool(project):
         raise c.ToolError('INVALID_ARGS', 'name 和 project 给一个', '新工程给 name，已有工作副本给 project')
     if project and not project.lower().endswith('.sln'):
