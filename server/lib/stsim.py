@@ -819,23 +819,24 @@ class Project:
 
     @classmethod
     def from_folder(cls, folder):
-        from lib import plcproj
+        from lib import fs, plcproj
         pps = sorted(Path(folder).rglob('*.plcproj'))
         if len(pps) != 1:
             raise Unsupported(f'{len(pps)} PLC projects')
-        text = pps[0].read_text(encoding='utf-8-sig')
+        text = fs.text_of(pps[0])
         info = plcproj.info(text)
         files = [pps[0].parent / x['include'].replace('\\', '/') for x in info['compiles']]
         return cls.from_files(files, [l['name'] for l in info['libraries']], info['defines'])
 
     @classmethod
     def from_files(cls, files, libs=(), defines=None):
+        from lib import fs
         p = cls()
         p.defines = dict(defines or {})
         p.libs = {x.split(',')[0].strip().upper() for x in libs}
         for f in files:
             if f.is_file() and f.suffix.lower() in SOURCES:       # pages, text lists and tasks hold no ST objects
-                p.add(f.read_text(encoding='utf-8-sig'), f)
+                p.add(fs.text_of(f), f)
         return p
 
     def add(self, xml, file):

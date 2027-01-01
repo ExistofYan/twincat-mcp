@@ -1,7 +1,8 @@
-import os, sys, platform, struct
+import os, re, sys, platform, struct
 from pathlib import Path
 import common as c
-from lib import crash, fs, offline
+import network
+from lib import cppenv, crash, fs, hostcheck, offline
 
 
 def shell():
@@ -51,6 +52,39 @@ def file_version(path):
     return f'{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}'
 
 
+def _installed():
+    """(display name, version) of every program that Windows lists as installed."""
+    import winreg
+    for view in (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 0, winreg.KEY_READ | view) as k:
+                for i in range(winreg.QueryInfoKey(k)[0]):
+                    try:
+                        with winreg.OpenKey(k, winreg.EnumKey(k, i)) as s:
+                            yield str(winreg.QueryValueEx(s, 'DisplayName')[0]), str(winreg.QueryValueEx(s, 'DisplayVersion')[0])
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+
+
+def pick_version(rows, exe=None):
+    """The TwinCAT build among the installed programs, as 3.1.4024.53; the file version of the service only when it is of that form (4024.53 writes 3.1.0.2441 there)."""
+    got = {m[0] for n, v in rows if n.lower().startswith('beckhoff twincat') and (m := re.match(r'3\.1\.40\d\d\.\d+', v))}
+    if len(got) == 1:
+        return got.pop(), 'Windows 已安装程序列表'
+    if exe and re.match(r'3\.1\.40\d\d\.\d+$', exe):
+        return exe, '系统服务程序的文件版本'
+    return None, '没有读到（已安装程序里有 ' + '、'.join(sorted(got)) + '）' if got else '没有读到'
+
+
+def runtime_version():
+    """(TwinCAT build, where it was read)."""
+    sysdir = Path(os.getenv('SystemDrive', 'C:') + '/TwinCAT/3.1/System')
+    exe = next((p for n in ('TCATSysSrv.exe', 'TcSystemService.exe') if os.name == 'nt' and (p := sysdir / n).is_file()), None)
+    return pick_version(list(_installed()) if os.name == 'nt' else [], file_version(exe))
+
+
 def versions(project=None):
     """Every version with the place it was read from. What was not read stays null: nothing is concluded from a folder name."""
     from tools import automation
@@ -59,9 +93,7 @@ def versions(project=None):
     add('XAE Shell', file_version(shell()), 'TcXaeShell.exe 的文件版本')
     add('DTE ProgID', com_versions(), '注册表 HKCR')
     add('服务进程位数', f'{struct.calcsize("P") * 8} 位', '本进程')
-    sysdir = Path(os.getenv('SystemDrive', 'C:') + '/TwinCAT/3.1/System')
-    exe = next((p for n in ('TCATSysSrv.exe', 'TcSystemService.exe') if os.name == 'nt' and (p := sysdir / n).is_file()), None)
-    add('本机 TwinCAT 系统服务（XAR）', file_version(exe), str(exe) + ' 的文件版本' if exe else '没有找到系统服务程序')
+    add('本机 TwinCAT（XAR）', *runtime_version())
     rm = {}
     if automation.BRIDGE.alive():
         try:
@@ -85,13 +117,17 @@ def status():
     from tools import automation
     lv = c.LEVEL
     d = dict(server='TwinCAT Portable', version=c.VERSION, mode='LAN' if c.LAN else 'local', level=lv,
-             level_name=' '.join(c.LEVEL_NAMES[i] for i in range(0, lv + 1)), tool_count=len(c.visible()),
+             level_name=' '.join(c.LEVEL_NAMES[i] for i in range(0, lv + 1)), tool_count=len(c.visible()), tools_listed=len(c.listed()),
              project_analysis=lv >= 1, workspace_write=lv >= 1, xae_automation=lv >= 2, monitor=lv >= 3,
              plc_control=c.CONTROL, confirm_on_offline_pc=True,
              xae_worker=automation.BRIDGE.alive())
     d['offline_mode'] = offline.enabled()
     if offline.enabled():
-        d['how_to_enable_control'] = '离线工程助手模式不提供运行控制，也不需要开启：分析、复核和工程副本的编译都不用它'
+        d['run_commands'] = sorted(k for k in c.visible() if k in c.RUN_TOOLS)
+        if c.CONTROL:
+            d['control_scope'] = '本次启动时输入了 CONTROL：只有上面这些命令，只对本机 TwinCAT，每次在离线机点“是”；写驱动器参数仍不提供'
+        else:
+            d['how_to_enable_control'] = offline.HOW + '。分析、复核和编译不需要它'
     elif not c.CONTROL:
         d['how_to_enable_control'] = '在离线机重新启动服务，选择级别 3 并输入 CONTROL（settings.json 中 control_available 需为 true）'
     if lv < 3:
@@ -99,7 +135,7 @@ def status():
     return d
 
 
-@c.tool('twincat_environment', '检查离线机环境：XAE 程序、DTE 注册、PowerShell、TcAdsDll、本机 AMS NetId、TwinCAT 运行模式、Build 目录、原版组件，以及每个版本号和它的来源（XAE Shell、系统服务、Remote Manager、工程保存版本）；没有读到的写 null，不从文件夹名推断。不会启动 XAE。',
+@c.tool('twincat_environment', '检查离线机环境：XAE 程序、DTE 注册、PowerShell、TcAdsDll、本机 AMS NetId、TwinCAT 运行模式、Build 目录、原版组件，以及每个版本号和它的来源（XAE Shell、系统服务、Remote Manager、工程保存版本）；TwinCAT C++ 能不能新建和编译、缺什么；没有读到的写 null，不从文件夹名推断。不会启动 XAE。',
         params={'project': c.S('可选：同时列出这个工程（.sln/.tsproj/.plcproj）保存时的版本')})
 def env(project=None):
     base = Path(os.getenv('SystemDrive', 'C:') + '/TwinCAT/3.1/Components/Base/Prj')
@@ -114,12 +150,18 @@ def env(project=None):
     found = [p for p in ads.dll_candidates() if os.path.isfile(p)] if os.name == 'nt' else []
     d['ads_dll'] = found[0] if found else None
     d['versions'] = versions(project)
+    host = hostcheck.problems()
+    if host:
+        d['runtime_blockers'] = host
+    d['cpp'] = cppenv.look()
+    d['pc_ipv4'] = network.addresses()
     d['build_dirs_note'] = 'build_dirs 只是磁盘上的文件夹，不代表正在使用的版本'
     if c.LEVEL >= 3 or found:
         try:
             from tools import monitor
             cl = monitor.client()
             d['local_netid'] = cl.local_netid()
+            d['netid_note'] = network.NETID_NOTE
             d['twincat_mode'] = cl.state(ads.PORT_SYSTEM)['state']
         except c.ToolError as e:
             d['ads_problem'] = e.error
@@ -128,9 +170,35 @@ def env(project=None):
 
 @c.tool('twincat_search', '按中文或英文关键词搜索当前可用的工具。', optional=('query',))
 def search(query=''):
-    q = query.lower()
-    return [{'name': k, 'level': v[3], 'description': v[0]['description']} for k, v in c.visible().items()
-            if q in (k + ' ' + v[0]['description']).lower()]
+    text = {k: (k + ' ' + v[0]['description']).lower() for k, v in c.visible().items()}
+    row = lambda k: {'name': k, 'level': c.visible()[k][3], 'description': c.visible()[k][0]['description']}
+    q = query.lower().strip()
+    hit = [k for k in text if q in text[k]]
+    # Each word on its own, with the other names people use for the same thing.
+    words = [w for w in re.split(r'[\s,，、/]+', q) if w]
+    ways = [[w, *(x for g in SAME for x in g if w not in x and any(w == y or len(y) > 1 and y in w for y in g))] for w in words]
+    score = {k: sum(any(x in t for x in alt) for alt in ways) for k, t in text.items() if k not in hit}
+    best = max(score.values(), default=0)
+    if best and (len(words) == 1 or best == len(words) or not hit):
+        hit += sorted((k for k, n in score.items() if n == best), key=lambda k: not any(x in k for alt in ways for x in alt))
+    return [row(k) for k in hit][:60]
+
+
+# Names of one thing. A search for any of them finds the tools that use another.
+SAME = [('示波器', 'scope', '录波', '波形', '曲线'), ('画面', '可视化', 'visu', 'hmi', '界面', '人机界面'), ('驱动器', '伺服', 'drive', 'servo'), ('轴', 'axis', 'nc_'), ('变量', '符号', 'symbol'),
+        ('报警', '事件', 'event', 'alarm'), ('库', 'library'), ('任务', 'task', '周期'), ('网卡', '网口', 'adapter'), ('从站', '端子', 'ethercat', 'io_'), ('编译', '生成', 'build'), ('下载', '激活', '部署', 'deploy', 'activate', 'login'),
+        ('报错', '错误', 'error'), ('崩溃', '闪退', 'crash'), ('上传', '传文件', 'upload'), ('删除', '移除', 'delete', 'remove', 'trash'), ('链接', '映射', 'link', 'mapping'), ('仿真', '模拟', '离线测试', 'st_test'),
+        ('撤销', '回滚', 'undo'), ('写回', '回写', 'writeback'), ('授权', '许可证', 'license'), ('路由', 'route'), ('配方', 'recipe'), ('趋势', 'trend'), ('安全', 'twinsafe', 'safety'), ('报告', 'dv', 'ota', 'review'),
+        ('禁用', '停用', 'disable'), ('乱码', '中文', 'unicode'), ('卡住', '卡死', '慢', 'why_slow'), ('交叉引用', '引用', 'xref')]
+
+
+CALLS = 10
+
+
+@c.tool('twincat_call', f'一次请求按顺序执行最多 {CALLS} 个工具，省掉一来一回：互相不依赖结果的几步（例如读几个对象、改完再读回）放在一起。也用它执行清单里没有单独列出的工具，参数格式先用 twincat_describe 查；参数写错时会带回正确的格式。某一步改动失败就停下，后面的不做。运行控制命令不能放在这里，要直接调用。',
+        ('calls',), params={'calls': c.A(c.O({'tool': c.S('工具名', 60), 'arguments': c.O({}, (), '该工具的参数', extra=True)}, ('tool',)), '要执行的工具', CALLS)}, readonly=False, destructive=True)
+def call_tools(calls):
+    raise c.ToolError('INVALID_ARGS', 'twincat_call 不能套在别的工具里')          # http_mcp runs it, one tool after another
 
 
 @c.tool('twincat_describe', '按 name 查询单个工具的参数 schema 与说明。', ('name',))

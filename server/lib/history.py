@@ -28,6 +28,11 @@ def _copy_of(rel):
     return parts[1], '/'.join(parts[2:])
 
 
+def _at(copy):
+    from lib import fs
+    return fs.place(copy)
+
+
 def _dir(copy):
     return _ws() / '_history' / copy
 
@@ -62,9 +67,10 @@ def record(rel, deleting=False):
         if entry is None:
             entry = {'op': op, 'tool': tool, 'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'files': []}
             entries.append(entry)
+        entry['at'] = time.time()
         if any(f['path'] == inner for f in entry['files']):
             return
-        src = _ws() / copy / inner
+        src = _at(copy) / inner
         existed = src.is_file()
         if existed:
             dst = _dir(copy) / op / inner
@@ -83,16 +89,22 @@ def record(rel, deleting=False):
 # ------------------------------------------------------------------ files that XAE writes
 SKIP = {'.vs', '_boot', '_compileinfo', '_export', '_libraries', '.git', '.svn', 'obj', 'bin'}
 GUARD_MAX = 200 * 1024 * 1024
-_guards = {}          # copy -> {'dir': Path, 'files': {inner: sha}, 'op': id}
+_guards = {}          # copy -> {'dir': Path, 'files': {inner: sha}, 'seen': {inner: (time, size)}, 'op': id}. The kept files stay for the next call.
+FRESH_NS = 2_000_000_000        # a file written this recently may change again without a new time stamp: it is always read
 
 
 def _sha(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
+def _sig(p):
+    s = p.stat()
+    return (s.st_mtime_ns, s.st_size) if time.time_ns() - s.st_mtime_ns > FRESH_NS else None
+
+
 def _xae_files(copy):
     from lib import fs
-    root, out = _ws() / copy, {}
+    root, out = _at(copy), {}
     for folder, dirs, names in os.walk(root):
         dirs[:] = [d for d in dirs if d.lower() not in SKIP and not fs.linked(Path(folder) / d)]
         for n in names:
@@ -111,22 +123,33 @@ def guard(solution_rel):
     copy = cp[0]
     if (_guards.get(copy) or {}).get('op') == op:
         return True
-    drop(copy)
     d = _dir(copy) / '_guard'
     try:
         files = _xae_files(copy)
         if sum(p.stat().st_size for p in files.values()) > GUARD_MAX:
+            drop(copy)
             return False
-        shutil.rmtree(d, ignore_errors=True)
-        seen = {}
+        old = _guards.get(copy)
+        if not old or not d.is_dir() or old.get('root') != str(_at(copy)):
+            drop(copy)
+            shutil.rmtree(d, ignore_errors=True)
+            old = {'files': {}, 'seen': {}}
+        have, seen = {}, {}
         for inner, p in files.items():
-            dst = d / inner
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(p, dst)
-            seen[inner] = _sha(dst)
-        _guards[copy] = {'dir': d, 'files': seen, 'op': op}
+            sig, dst = _sig(p), d / inner
+            if not sig or old['seen'].get(inner) != sig:      # only what has changed since the last call is copied again
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(p, dst)
+                have[inner] = _sha(dst)
+            else:
+                have[inner] = old['files'][inner]
+            seen[inner] = sig
+        for inner in set(old['files']) - set(files):
+            (d / inner).unlink(missing_ok=True)
+        _guards[copy] = {'dir': d, 'files': have, 'seen': seen, 'op': op, 'root': str(_at(copy))}
         return True
     except OSError:
+        _guards.pop(copy, None)
         shutil.rmtree(d, ignore_errors=True)
         return False
 
@@ -142,7 +165,10 @@ def settle(solution_rel):
     with _lock:
         entries = _load(copy)
         entry = next((e for e in entries if e['op'] == op), None)
-        now = {k: _sha(p) for k, p in _xae_files(copy).items()}
+        now = {}
+        for k, p in _xae_files(copy).items():
+            sig = _sig(p)
+            now[k] = g['files'][k] if sig and k in g['files'] and g['seen'].get(k) == sig else _sha(p)
         for inner in sorted(set(now) | set(g['files'])):
             if now.get(inner) == g['files'].get(inner):
                 continue
@@ -162,10 +188,12 @@ def settle(solution_rel):
         if changed:
             while len(entries) > KEEP:
                 shutil.rmtree(_dir(copy) / entries.pop(0)['op'], ignore_errors=True)
+            entry['at'] = time.time()
             _save(copy, entries)
         for inner in changed:                       # a second save in the same call compares with this state
             if inner in now:
                 g['files'][inner] = now[inner]
+                g['seen'][inner] = None             # the kept file is the older one: the next call copies this file again
             else:
                 g['files'].pop(inner, None)
     return changed
@@ -176,6 +204,20 @@ def drop(copy=None):
         g = _guards.pop(k, None)
         if g:
             shutil.rmtree(g['dir'], ignore_errors=True)
+
+
+def last_change(copy):
+    """When this service last wrote a file of this project, or 0."""
+    return max((e.get('at') or 0 for e in _load(copy)), default=0)
+
+
+def before(rel):
+    """(known, text) of a file as it was before the current tool call; text is None for a new file."""
+    from lib import fs
+    cp, op = _copy_of(rel), c.current_op()[0]
+    e = next((e for e in _load(cp[0]) if e['op'] == op), None) if cp and op else None
+    f = next((f for f in e['files'] if f['path'] == cp[1]), None) if e else None
+    return (True, fs.text_of(_dir(cp[0]) / op / cp[1]) if f['existed'] else None) if f else (False, None)
 
 
 def listing(copy):
@@ -199,7 +241,7 @@ def undo(copy, steps=1, force=False):
                 latest[f['path']] = f
         moved = []
         for path, f in latest.items():
-            p = _ws() / copy / path
+            p = _at(copy) / path
             if 'after' in f and (_sha(p) if p.is_file() else None) != f['after']:
                 moved.append(path)
         if moved and not force:
@@ -209,7 +251,7 @@ def undo(copy, steps=1, force=False):
         for e in reversed(undone):
             for f in reversed(e['files']):
                 fs.mark(f'workspace/{copy}/{f["path"]}', 'structure')
-                target = _ws() / copy / f['path']
+                target = _at(copy) / f['path']
                 if f['existed']:
                     src = _dir(copy) / e['op'] / f['path']
                     target.parent.mkdir(parents=True, exist_ok=True)
@@ -222,6 +264,6 @@ def undo(copy, steps=1, force=False):
                     removed.append(f['path'])
             shutil.rmtree(_dir(copy) / e['op'], ignore_errors=True)
         _save(copy, entries[:-steps])
-    c.STATE['changed_at'] = time.time()
+    c.touched(copy)
     return {'undone_steps': [{'tool': e['tool'], 'time': e['time']} for e in reversed(undone)],
             'xae_step': any('after' in f for e in undone for f in e['files']), 'restored': sorted(set(restored)), 'removed_new_files': sorted(set(removed)), 'remaining_steps': len(entries) - steps}

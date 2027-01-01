@@ -2,11 +2,58 @@
 
 读和改在级别 1，只动工作区里的文件，不需要打开 XAE；代码生成和编译在级别 2，需要 XAE 所在电脑装有 Visual Studio 的 C++ 组件。证据：在模拟环境测试过，没有经过编译器，没有在真实 XAE 中运行过。
 
-目录：一 该用哪个工具 · 二 读 · 三 改代码 · 四 加输入、输出、参数 · 五 文件 · 六 编译 · 七 实时代码的限制 · 八 错误码 · 九 不做的
+目录：零 一次做完一个模块 · 一 该用哪个工具 · 二 读 · 三 改代码 · 四 加输入、输出、参数 · 五 文件 · 六 编译 · 七 实时代码的限制 · 八 错误码 · 九 不做的
+
+## 零、一次做完一个模块：cpp_program（级别 2）
+cpp_program(name="Drv", module="Filter", cycle_ms=1,
+ inputs=[{"name": "Raw", "type": "LREAL"}, {"name": "Reset", "type": "BOOL"}],
+ outputs=[{"name": "Smooth", "type": "LREAL", "comment": "滤波后"}],
+ parameters=[{"name": "Alpha", "type": "LREAL", "default": "0.1"}],
+ state="double m_fOld = 0.0;",
+ code="if (m_Inputs.Reset)\n{\n    m_fOld = m_Inputs.Raw;\n}\nm_fOld += m_Alpha * (m_Inputs.Raw - m_fOld);\nm_Outputs.Smooth = m_fOld;")
+- code 只写周期里的语句，不写函数头和 return hr。C++ 区分大小写。state 是跨周期保存的成员。
+- 先整体检查：类型、括号、未声明的输入输出、实时限制。CHECK_FAILED 时什么都没有建，按 problems 改。
+- BUILD_FAILED：items 里的 code_line、state_line 是你给的代码中的行号。改好后用同样的 name、module 再调用，会替换原来的代码。
+- 成功后 PLC 里有 GVL_Drv，如 GVL_Drv.fFilter_Raw（PLC 写给模块）、GVL_Drv.fFilter_Smooth（模块给 PLC）。
+- todo 里有 Reload TMC/TMI：实例是旧的，请用户在 XAE 中右击实例重新加载，再调用一次。
+- signing.certificate_chosen 为 false：把 needed_before_activation 告诉用户。证书和密码由负责人处理，不要索要、不要写进文件。
+- 一个工程可以有多个模块，module 换名字再调用。不需要 PLC 变量时 link_plc=false。
+
+另外两个可用的 code（已用 g++ 检查语法并算过结果，没有在 TwinCAT 中运行）：
+斜坡（输入 Target:LREAL，输出 Value:LREAL、Done:BOOL，参数 MaxStep:LREAL，state "double m_fNow = 0.0;"）
+```cpp
+const double fDiff = m_Inputs.Target - m_fNow;
+if (fDiff > m_MaxStep)
+{
+    m_fNow += m_MaxStep;
+}
+else if (fDiff < -m_MaxStep)
+{
+    m_fNow -= m_MaxStep;
+}
+else
+{
+    m_fNow = m_Inputs.Target;
+}
+m_Outputs.Value = m_fNow;
+m_Outputs.Done = (m_fNow == m_Inputs.Target);
+```
+滑动平均 16 点（输入 Raw:LREAL，输出 Average:LREAL，state "enum { N = 16 };\ndouble m_afBuf[N] = {};\ndouble m_fSum = 0.0;\nunsigned int m_nPos = 0;\nunsigned int m_nCount = 0;"）
+```cpp
+m_fSum += m_Inputs.Raw - m_afBuf[m_nPos];
+m_afBuf[m_nPos] = m_Inputs.Raw;
+m_nPos = (m_nPos + 1) % N;
+if (m_nCount < N)
+{
+    m_nCount++;
+}
+m_Outputs.Average = m_fSum / m_nCount;
+```
 
 ## 一、该用哪个工具
 | 要做什么 | 工具 |
 |---|---|
+| 新写一个周期模块，直到接到 PLC | cpp_program |
 | 看工程、类、函数、模块的输入输出 | cpp_read |
 | 改函数里的代码、头文件 | cpp_edit |
 | 新建、登记、移除、改名 .cpp / .h | cpp_file |

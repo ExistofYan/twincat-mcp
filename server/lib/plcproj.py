@@ -114,6 +114,37 @@ def remove_compile(text, include):
     raise c.ToolError('OBJECT_NOT_FOUND', 'plcproj 中没有该文件：' + include)
 
 
+def only_objects(old, new):
+    """(added, removed) paths of code objects when nothing else in the .plcproj differs, else None."""
+    if not old:
+        return None
+
+    def parts(text):
+        compiles, rest = {}, []
+
+        def walk(el, path):
+            t = local(el.tag)
+            if t == 'Compile' and el.get('Include'):
+                compiles[el.get('Include').replace('/', '\\')] = [(local(x.tag), (x.text or '').strip()) for x in el.iter()]
+                return
+            if t == 'Folder' or t == 'ItemGroup' and all(local(x.tag) in ('Compile', 'Folder') for x in el):
+                for x in el:
+                    walk(x, path)
+                return
+            rest.append((path, t, tuple(sorted(el.attrib.items())), (el.text or '').strip()))
+            for x in el:
+                walk(x, path + '/' + t)
+        walk(tree(text), '')
+        return compiles, rest
+    a, b = parts(old), parts(new)
+    if a[1] != b[1] or any(a[0][k] != b[0][k] for k in a[0].keys() & b[0].keys()):
+        return None
+    add, gone = sorted(b[0].keys() - a[0].keys()), sorted(a[0].keys() - b[0].keys())
+    if not add and not gone or any(not x.lower().endswith(('.tcpou', '.tcgvl', '.tcdut', '.tcio')) for x in add + gone):
+        return None
+    return add, gone
+
+
 def add_library(text, name, version='*', vendor='Beckhoff Automation GmbH'):
     if any(l['name'].lower() == name.lower() for l in info(text)['libraries']):
         raise c.ToolError('OBJECT_EXISTS', '已引用库 ' + name)
@@ -140,6 +171,96 @@ def add_library(text, name, version='*', vendor='Beckhoff Automation GmbH'):
         text = text[:ls] + f'  <ItemGroup>{nl}{entry}  </ItemGroup>{nl}' + text[ls:]
     info(text)
     return text
+
+
+# ------------------------------------------------------------------ "Use Unicode strings" of the visualization manager
+# XAE keeps this check box in the .plcproj, not in the .TcVMO (whose UseUnicodeStrings is always "Undefined"): option UnicodeStrings of
+# this key. In all 13 public projects compiled with VISU_USEWSTRING it is true; compiling with only one of the two set is an error.
+VISU_KEY = '{246001F4-279D-43AC-B241-948EB31120E1}'
+_OPTIONS = '''  <ProjectExtensions>
+    <PlcProjectOptions>
+      <XmlArchive>
+        <Data>
+          <o xml:space="preserve" t="OptionKey">
+      <v n="Name">"&lt;ProjectRoot&gt;"</v>
+      <d n="SubKeys" t="Hashtable" />
+      <d n="Values" t="Hashtable" />
+    </o>
+        </Data>
+        <TypeList>
+          <Type n="Hashtable">System.Collections.Hashtable</Type>
+          <Type n="OptionKey">{54dd0eac-a6d8-46f2-8c27-2f43c7e49861}</Type>
+        </TypeList>
+      </XmlArchive>
+    </PlcProjectOptions>
+  </ProjectExtensions>
+'''
+_TYPES = {'Boolean': 'System.Boolean', 'Hashtable': 'System.Collections.Hashtable', 'OptionKey': '{54dd0eac-a6d8-46f2-8c27-2f43c7e49861}', 'String': 'System.String'}
+_KEY_BODY = re.compile(r'(<v n="Name">"' + re.escape(VISU_KEY) + r'"</v>\s*<d n="SubKeys"[^>]*/>\s*)<d n="Values"([^>]*?)(?:/>|>(.*?)</d>)', re.S | re.I)
+
+
+def visu_unicode(text):
+    """The check box: True, False, or None where XAE has not written it yet (same as False)."""
+    m = _KEY_BODY.search(text)
+    v = re.search(r'<v>"?UnicodeStrings"?</v>\s*<v>"?(\w+)"?</v>', m[3] or '') if m else None
+    return v[1].lower() == 'true' if v else None
+
+
+def set_visu_unicode(text):
+    """Tick the check box the way XAE writes it. Everything else in the options stays as it is."""
+    if visu_unicode(text):
+        return text
+    t = text.replace('\r\n', '\n')
+    if '<PlcProjectOptions>' not in t:
+        if '<ProjectExtensions>' in t:
+            raise c.ToolError('UNSUPPORTED', 'plcproj 的 ProjectExtensions 里没有 PLC 选项', '请在 XAE 中双击 Visualization Manager，勾选 Use Unicode strings 并保存')
+        at = t.rindex('</Project>')
+        t = t[:at] + _OPTIONS + t[at:]
+    start = t.index('<PlcProjectOptions>')
+    head, opt = t[:start], t[start:]
+    entry = lambda v: f'            <v>UnicodeStrings</v>\n            <v>{v}</v>\n'
+    m = _KEY_BODY.search(opt)
+    if m:
+        body, attrs = m[3] or '', m[2]
+        if re.search(r'<v>"?UnicodeStrings"?</v>', body):
+            body = re.sub(r'(<v>"?UnicodeStrings"?</v>\s*<v>"?)(\w+)', lambda k: k[1] + ('True' if k[2][0].isupper() else 'true'), body, count=1)
+        elif not body.strip():
+            attrs, body = ' t="Hashtable" ckt="String" cvt="Boolean"', '\n' + entry('True') + '          '
+        elif 'cvt="Boolean"' in attrs:
+            body = body.rstrip() + '\n' + entry('True') + '          '
+        else:
+            rows = re.findall(r'<v>(.*?)</v>', body, re.S)
+            if re.sub(r'<v>.*?</v>', '', body, flags=re.S).strip() or len(rows) % 2:
+                raise c.ToolError('UNSUPPORTED', 'plcproj 里的可视化选项写法不认识', '请在 XAE 中双击 Visualization Manager，勾选 Use Unicode strings 并保存')
+            if 'cvt="String"' in attrs:              # all values are texts: with a Boolean among them XAE quotes the texts and drops the common type
+                rows = [r if i % 2 == 0 else f'"{r}"' for i, r in enumerate(rows)]
+            attrs = ' t="Hashtable" ckt="String"'
+            body = '\n' + ''.join(f'            <v>{r}</v>\n' for r in rows) + entry('true') + '          '
+        opt = opt[:m.start()] + m[1] + f'<d n="Values"{attrs}>{body}</d>' + opt[m.end():]
+    else:
+        if VISU_KEY.lower() in opt.lower():
+            raise c.ToolError('UNSUPPORTED', 'plcproj 里的可视化选项写法不认识', '请在 XAE 中双击 Visualization Manager，勾选 Use Unicode strings 并保存')
+        block = (f'        <v>{VISU_KEY}</v>\n        <o>\n          <v n="Name">"{VISU_KEY}"</v>\n          <d n="SubKeys" t="Hashtable" />\n'
+                 f'          <d n="Values" t="Hashtable" ckt="String" cvt="Boolean">\n{entry("True")}          </d>\n        </o>\n')
+        root = re.search(r'(<v n="Name">"&lt;ProjectRoot&gt;"</v>)(\s*<d n="SubKeys"[^>]*?(/?)>)?', opt)
+        if not root:
+            raise c.ToolError('UNSUPPORTED', 'plcproj 里的 PLC 选项写法不认识', '请在 XAE 中双击 Visualization Manager，勾选 Use Unicode strings 并保存')
+        if root[2] and not root[3]:                  # there are other keys: this one goes first
+            opt = opt[:root.end()] + '\n' + block.rstrip('\n') + opt[root.end():]
+        else:
+            tail = '' if root[2] else '\n      <d n="Values" t="Hashtable" />'
+            opt = opt[:root.end(1)] + '\n      <d n="SubKeys" t="Hashtable" ckt="String" cvt="OptionKey">\n' + block + '      </d>' + tail + opt[root.end():]
+    # every type name in use must be in the list
+    types = re.search(r'(?s)( *)<TypeList>(.*?)</TypeList>', opt)
+    have = dict(re.findall(r'<Type n="(\w+)">([^<]*)</Type>', types[2])) if types else {}
+    need = {**_TYPES, **have}
+    rows = '        <TypeList>\n' + ''.join(f'          <Type n="{k}">{need[k]}</Type>\n' for k in sorted(need)) + '        </TypeList>'
+    opt = opt[:types.start()] + rows + opt[types.end():] if types else opt.replace('</Data>\n', '</Data>\n' + rows + '\n', 1)
+    out = head + opt
+    info(out)
+    if not visu_unicode(out):
+        raise c.ToolError('INTERNAL', '写入 Unicode 选项后读回不对')
+    return out.replace('\n', '\r\n') if '\r\n' in text else out
 
 
 def remove_library(text, name, version=None):

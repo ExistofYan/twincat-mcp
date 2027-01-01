@@ -38,7 +38,7 @@ server_status 能返回，就说明前四层都通。端口 8000 是 SolidWorks 
 | PATH_NOT_ALLOWED | 只能用相对路径。@名称 报这个错，说明 settings.json 的 project_roots 没有配置，请用户添加并重启服务 |
 | READ_ONLY | 用 plc_change（自动用副本）；要改原工程用 workspace_writeback |
 | WRITE_NOT_ALLOWED | 离线机设置禁止写回或禁止写该变量，告诉用户 |
-| FILE_LOCKED | 文件被 XAE 占用：xae_close → 修改 → 再编译。有未保存内容先问用户 |
+| FILE_LOCKED | 文件被 XAE 占用：xae_close → 修改 → 再编译。没保存的内容会另存到 workspace/_trash，不会丢 |
 | FILE_TOO_LARGE | 超过大小限制：只放需要的工程 |
 | NOT_A_PROJECT | 给的不是 .sln / .tsproj / .plcproj，或里面没有 PLC |
 | NOT_A_SOURCE | 要给 .TcPOU、.TcGVL、.TcDUT、.TcIO 源文件 |
@@ -53,7 +53,7 @@ server_status 能返回，就说明前四层都通。端口 8000 是 SolidWorks 
 | AMBIGUOUS | 把 candidates 列给用户选；局部修改时看 lines，多写几行让原文唯一 |
 | CONFLICT | 文件后来又被改过：重新 plc_read；撤销时先问用户，同意后 force=true |
 | NOT_FOUND | 原表里没有 NG 项，或没有这条记录 |
-| PARSE_ERROR / ENCODING | 文件损坏或格式不支持；补充记录见 review.md 支持的格式 |
+| PARSE_ERROR / ENCODING | 文件损坏或格式不支持 |
 | UNCERTAIN | 改变量名时有几处判断不了属于谁，什么都没有写。把位置给用户看，确认不用改后再 force=true |
 | UNKNOWN_TYPE | 结构体里有大小未知的库类型或功能块，不能算布局；请在 TwinCAT 中用 SIZEOF 核对 |
 | UNSUPPORTED | FBD、LD、SFC 不能按文本修改，请用户在 XAE 中改；只想看懂用 plc_graphic_read |
@@ -67,13 +67,29 @@ server_status 能返回，就说明前四层都通。端口 8000 是 SolidWorks 
 | PROJECT_LOAD_FAILED | XAE 打开了方案，但 TwinCAT 工程没加载出来，已自动恢复过。看 tries 里 XAE 的报错、changed_since_last_load；用 workspace_history、workspace_undo 撤销可疑修改；restart_xae 有内容时先请用户处理。不要原样重复调用，处理后用 xae_open(force=true) |
 | PROJECT_FILE_BROKEN | 工程文件缺失或损坏，XAE 肯定打不开。看 problems 里的文件，用 workspace_undo 撤销 |
 | XAE_CRASHED | XAE 自己反复崩溃，已自动重开、换慢速方式试过。不是工程错误，不要改工程，不要重试。把 error 里的崩溃特征告诉用户，调用 xae_crash_log()，请用户在离线机双击 xae_crash_check.bat，按 docs/XAE崩溃处理.md 处理；处理后用 xae_open(force=true) |
-| XAE_DIED | XAE 在执行操作时崩溃，crash 里是 Windows 的记录。磁盘上的文件不受影响，没保存的内容已丢失。直接 xae_open，会自动重开、不用问用户；同一个操作第二次崩溃就停下，按 XAE_CRASHED 处理 |
+| XAE_DIED | XAE 在执行操作时崩溃，crash 里是 Windows 的记录。磁盘上的文件不受影响，没保存的内容已丢失。xae_reopened=true 表示 XAE 和工程已经自动重开：先读回核对那一步有没有做成，再决定是否再调用；没有时直接 xae_open，会自动重开、不用问用户；同一个操作第二次崩溃就停下，按 XAE_CRASHED 处理 |
 | CANCELLED | 任务按要求取消了；XAE 可能还在做完当前这一步，先 xae_status |
 | XAE_AMBIGUOUS | 有多个 XAE：把 candidates 给用户选，再 xae_start(pid=…) |
-| XAE_OTHER_PROJECT | 那个 XAE 正开着别的工程，不接管；用副本，或让用户选别的 |
-| XAE_UNSAVED | 有未保存内容：请用户先保存或放弃，不强制重载 |
+| XAE_OTHER_PROJECT | 那个 XAE 正开着用户自己的工程：用户要在它上面改就 project_attach()，不要另开 XAE；不同意就用副本。只是激活、登录时不需要接管，直接 xae_activate、plc_deploy 或 xae_plc_login |
+| XAE_UNSAVED | 4.7 起很少出现：XAE 里没保存的文件（包括画面 TcVIS）会先自动存进工作副本，结果里有 saved_in_xae_first，可用 workspace_undo 撤销。仍返回这个错误时，说明 XAE 里和磁盘上改了同一个文件，或 XAE 存不下来：把文件名告诉用户，由用户决定，不要用 visu_edit 之类的写盘办法绕过 |
+| 结果里有 encoding_repaired / not_utf8 | XAE 把工程文件存成了 GBK。读取时自动识别，打开或关闭工程时转回 UTF-8，不用处理；xae_save 和各工具的自动保存可以正常用 |
 | XAE_UNREACHABLE | XAE 在运行但不应答：多半有对话框，或它以管理员身份运行而服务不是。请用户处理；用户明确要另开一个时 xae_start(new=true) |
-| XAE_BUSY | 上一个操作还在做，或有对话框：不要重复发；错误里的 dialogs 或 xae_dialog() 会说是哪个对话框 |
+| XAE_DIALOG | 激活或登录停在 XAE 的对话框上：把 dialogs 的标题、文字、按钮原样告诉用户，由用户在离线机选；不要重新激活。选完后用 tc_run_state 看结果 |
+| NOT_RUN | TwinCAT 没有进入 Run，所以不能登录，命令没有发出：先看 cause 和 this_pc。WINDOWS_11 是 TwinCAT 版本不支持这个 Windows，HYPERVISOR 是 VBS 或 Hyper-V 在运行；都交给电脑管理员决定，不要叫用户自己关安全功能，不要重复激活。没有 cause 时用 plc_deploy |
+| NOT_CONFIG | 扫描 IO 要 Config 模式：先问用户能不能停机，再给 to_config=true |
+| NO_DRIVES | 总线上没有认得出的 CiA402 驱动器：看扫描结果里没有设备描述（ESI）的从站，请用户装厂家的 ESI 后重新扫描；倍福 AX5000 和伺服端子走 NC 轴 |
+| PDO_MISSING | 驱动器的过程数据缺少某种模式的对象，又不能补：把缺的对象告诉用户，减少 modes，或向厂家要固件和 ESI。不要手写 PDO |
+| NO_DEVICES、NO_BOXES | 没扫描到网口或从站，工程没变：把 hint 的检查项给用户 |
+| CHECK_FAILED | cpp_program 的代码没通过检查，什么都没建：按 problems 改 |
+| NO_ADAPTER（或激活时报 Failed to connect to network adapter） | EtherCAT 主站没有网卡：接着硬件用 io_adapter(action="set")；没有硬件用 xae_set_disabled 停用主站 |
+| TYPE_UNKNOWN（0x98510003） | XAE 不认识这个设备：按 hint 看本机有没有 ESI、版本对不对；也可以在别的工程里导出 .xti 再 xae_import_item |
+| CPP_NOT_READY / CPP_WIZARD_FAILED | 离线机缺 C++ 组件，看 missing。单独的 TcXaeShell 不能新建或编译 C++；安装 Visual Studio 由用户决定 |
+| XAE 停在新建向导 | xae_dialog() 读取；press 下一步/完成（text 填输入框），不需要时 action="close" |
+| PROJECT 编译报“无效的表达式配置” | 说明文字写进了画面输入框的对话框标题：plc_autofix(project, engine="offline")，再编译一次 |
+| CALL_DIRECTLY | 运行命令不能放在 twincat_call 里，直接调用它 |
+| PROGRAM_CHANGED | ads_write 等确认时 PLC 程序换了，没有写入：重新读取后再写 |
+| XAE_OTHER_SESSION | XAE 里是另一个会话的工程，或这个工程正由另一个服务使用：不要关它，也不要换工程，告诉用户哪个会话在用 |
+| XAE_BUSY | 上一个操作还在做、另一个 AI 会话正在用 XAE，或有对话框：不要重复发，不要重启；先做不用 XAE 的事，约 30 秒后再调用。waiting_for_person=true 时请用户去点弹窗；错误里的 dialogs 或 xae_dialog() 会说是哪个对话框 |
 | TIMEOUT | 不立即重试；先 xae_dialog() 看有没有对话框，稍后 xae_status 或 job(action="list") |
 | NOT_ALLOWED | 对话框的这个按钮要由人决定，或 XAE 是用户自己打开的：把标题和文字告诉用户 |
 | XAE_FAILED | 看 error 和 detail（xml_error 是 XML 哪里不对，system_messages 是系统管理器的消息），再 xae_errors(level="error") |
@@ -84,7 +100,7 @@ server_status 能返回，就说明前四层都通。端口 8000 是 SolidWorks 
 | code | 处理 |
 |---|---|
 | NO_CHANGES | 上次失败后没改过代码：先改；确需重编用 xae_build(force=true)，全部重编用 clean=true |
-| BUILD_REQUIRED / BUILD_FAILED | 先编译到 SUCCESS |
+| BUILD_REQUIRED / BUILD_FAILED | 先编译到 SUCCESS（激活、登录会自动编译，返回 BUILD_FAILED 时按 build 里的错误修） |
 | BUILD_UNPROVEN | 没有依据证明通过：看 verdict_reason，xae_build(clean=true) |
 | CUSTOM_BUILD_EVENT | 工程带自定义编译命令：把 events 给用户看，由用户决定 |
 | TEST_CRASHED | 回归测试没有正常结束：把 log 告诉用户 |
@@ -96,7 +112,7 @@ server_status 能返回，就说明前四层都通。端口 8000 是 SolidWorks 
 | RUNTIME_UNREACHABLE | ads_status：可能是 Config 模式或没有下载程序 |
 | SYMBOL_NOT_FOUND | ads_symbols(filter=…) 找名称；GVL 变量带前缀 |
 | VALUE_INVALID / TYPE_UNSUPPORTED | 按提示改值；结构体写成员 |
-| TARGET_NOT_ALLOWED | xae_set_target(netid="local") |
+| TARGET_NOT_ALLOWED | xae_set_target(netid="local")。AMS NetId 不是 IP，不要按电脑的 IP 拼一个 NetId，也不要改 NetId |
 | ADS_ERROR / INTERNAL | 原样报告 code、error、ads_code |
 
 ## 七、XAE 现象

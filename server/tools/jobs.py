@@ -1,8 +1,9 @@
 """Receipts for long work, and the answer to "why did that take so long?"."""
 import common as c
-from lib import diag, jobs, winobs
+from tools import automation
+from lib import diag, instance, jobs, sessions, winobs
 
-JOB_TOOLS = ('motion_project', 'xae_open', 'xae_build', 'plc_change', 'plc_autofix', 'plc_check_all', 'plc_static_analysis', 'tc_new_project',
+JOB_TOOLS = ('motion_project', 'servo_project', 'cpp_program', 'visu_check', 'xae_open', 'xae_build', 'plc_change', 'plc_autofix', 'plc_check_all', 'plc_static_analysis', 'tc_new_project',
              'tc_save_archive', 'plc_save_library', 'project_checkout', 'st_test', 'build_test_copy', 'run_regression')
 
 
@@ -26,7 +27,12 @@ def job(action, tool=None, args=None, request_key=None, handle=None, wait_s=25, 
         if problem:
             raise c.ToolError('INVALID_ARGS', problem, '用 twincat_describe 查看参数格式')
         from transport.http_mcp import run_tool
-        j = jobs.submit(tool, args, request_key, run_tool, retry)
+        mine = sessions.key()
+
+        def runner(name, values):
+            sessions.enter(mine)
+            return run_tool(name, values)
+        j = jobs.submit(tool, args, request_key, runner, retry)
         return dict(jobs.view(j['handle'], result=j['state'] in ('done', 'failed')), existing=j['existing'],
                     next='job(action="wait", handle=…) 查看进度')
     if not handle:
@@ -46,7 +52,7 @@ ADVICE = {'xae_queue': '多个请求在排队等同一个 XAE：等上一个完�
 LIFE = {'worker_started', 'worker_ended', 'xae_seen', 'xae_exited', 'xae_launch_requested', 'xae_launched', 'xae_attached',
         'xae_closed_by_user', 'xae_no_answer', 'window_hidden', 'window_minimized', 'window_visible', 'window_busy', 'window_dialog',
         'window_off_screen', 'window_no_window', 'window_restore', 'solution_open', 'solution_reload', 'solution_in_place',
-        'project_load_failed', 'project_load_recovered', 'xae_replaced', 'xae_died', 'sync_fallback', 'duplicate_call_joined'}
+        'console_frozen', 'service_stalled', 'session_project_back', 'xae_reopened', 'project_load_failed', 'project_load_recovered', 'xae_replaced', 'xae_died', 'sync_fallback', 'duplicate_call_joined'}
 
 
 @c.tool('why_slow', '解释“上次为什么这么慢/窗口为什么消失”：最慢的步骤排名（等人确认的时间单独列出）、每个工具的首次/中位数/P95 耗时和失败次数、是否重复启动或重新加载、XAE 与窗口时间线、现在卡在哪里、接下来怎么恢复。',
@@ -60,6 +66,7 @@ def why_slow(last=20):
            'counts': {'worker_starts': n('worker_started'), 'xae_launches': n('xae_launch_requested'), 'xae_attached': n('xae_attached'),
                       'solution_reloads': n('solution_reload'), 'in_place_updates': n('solution_in_place'),
                       'window_hidden': n('window_hidden'), 'xae_exits': n('xae_exited')},
+           'sessions_active': len(sessions.others()) + (sessions.current() is not None), 'xae_used_by': automation.BRIDGE.used_by(), 'service': instance.NUMBER,
            'timeline': ev[-40:], 'observable': winobs.snapshot() is not None}
     if worst:
         phases = sorted(((k, v) for k, v in worst['phases'].items()), key=lambda x: -x[1])
@@ -73,6 +80,18 @@ def why_slow(last=20):
     out['repeated_launch'] = cnt['xae_launches'] > 1
     snap = winobs.snapshot() or []
     todo = []
+    frozen, stalled = [e['seconds'] for e in ev if e['event'] == 'console_frozen'], [e['seconds'] for e in ev if e['event'] == 'service_stalled']
+    if c.console_stuck() or frozen:
+        out['console_frozen'] = {'now_s': c.console_stuck(), 'times': len(frozen), 'longest_s': max(frozen, default=0)}
+        todo.append('start.bat 的黑窗口有一段时间停止了显示（多半是被鼠标点过，标题前面有“选择”）。只是显示停住，AI 的请求照常处理；点一下窗口再按 Esc 就恢复')
+    if stalled:
+        out['service_stalled'] = {'times': len(stalled), 'longest_s': max(stalled)}
+        todo.append(f'整个服务停过 {len(stalled)} 次，最长 {max(stalled):.0f} 秒：检查电脑睡眠和省电设置、安全软件是否在扫描这个文件夹、CPU 是否占满')
+    waits = sum(r['phases'].get('xae_queue', 0) for r in rows)
+    if waits > 30:
+        todo.append(f'最近的调用排队等 XAE 共 {waits:.0f} 秒：几个会话在共用一个 XAE。请用户再双击一次 start.bat，给另一个会话单独开一个服务')
+    if cnt['solution_reloads'] + n('solution_open') > 3:
+        todo.append('工程反复重新加载：一个会话只做一个工程；多处修改合并成一次 plc_change')
     if any(r['dialogs'] for r in snap):
         todo.append('XAE 有对话框：请用户在离线机处理，然后再继续')
     if any(r['state'] == 'hidden' for r in snap):

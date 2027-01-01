@@ -377,7 +377,7 @@ class Sim:
         project.conditional()
         self.globals, self.static, self.code, self.make_ = {}, {}, {}, {}
         self.how, self.plain = {}, {}              # kind of node -> translating method; (type, member) -> type of a plain variable
-        self.lines = {} if coverage else None      # (label, line) -> executed
+        self.lines = {} if coverage else None      # (label, line, id of the statement) -> times executed; 0: translated but never reached
         self.real = {}                             # id(type node), unit -> resolved type
         for (obj, m), u in {**project.ref(), **project.units}.items():
             if not m and (u.kind == 'GVL' or u.header.get('kind') == 'PROGRAM'):
@@ -806,7 +806,7 @@ class Sim:
         fns = [self.guarded(s, cx) for s in body]
         labels = {s[2]: n for n, s in enumerate(body) if s[0] == 'label'}
         if self.lines is not None and body:
-            fns = [self.marked(fn, (cx.unit.label, s[1])) for fn, s in zip(fns, body)]
+            fns = [self.marked(fn, (cx.unit.label, s[1], id(s))) for fn, s in zip(fns, body)]
         if labels:
             return self.jumping(fns, labels, body[0][1])
         if len(fns) == 1:

@@ -88,7 +88,7 @@ tc_project_options() 读取；tc_project_options(platform="x64") 设置。平台
 - 手动加：io_add(kind="ethercat_master", name="Device 1 (EtherCAT)") → io_add(kind="box", name="Term 1 (EK1100)", parent="TIID^Device 1 (EtherCAT)", product="EK1100-0000-0017")。
 - 插入位置：before 写同一父节点下已有节点的名称。返回 placed=false 表示 XAE 自己排了序。
 - 型号写成 EL1008-latest，会从本机设备描述里取最新版本，product 返回实际用的版本；客户有指定版本时按指定的写。
-- 扫描现场设备 io_scan 在离线工程助手模式下不可用。让用户给拓扑清单或已有的 .xti，再手动加或 xae_import_item 导入。
+- 扫描现场设备用 io_scan，要用 start.bat 启动（见 fieldbus.md）。不能扫描时让用户给拓扑清单或已有的 .xti，手动加或 xae_import_item 导入；手动加的 IO 一样可以用 io_bind 绑定。
 - 复用：xae_export_item(path, file_name)，IO 和轴导出 .xti，PLC 导出 .tpzip；再 xae_import_item(parent, file)。
 
 ## 其它

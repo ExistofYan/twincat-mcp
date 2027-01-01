@@ -42,7 +42,7 @@
   {"type": "Button", "x": 80, "y": 60, "text": "启动（按住）", "tap_variable": "MAIN.bStart"},
   {"type": "TextField", "x": 210, "y": 60, "width": 160, "text": "速度 %.1f", "text_variable": "MAIN.fSpeed"},
   {"type": "TextField", "x": 210, "y": 100, "width": 160, "text": "设定 %.1f", "text_variable": "MAIN.fSetSpeed",
-   "actions": [{"action": "write", "min": "0", "max": "100", "title": "设定速度", "input": "Numpad"}]},
+   "actions": [{"action": "write", "min": "0", "max": "100", "input": "Numpad"}], "tooltip": "输入设定速度 (0~100)"},
   {"type": "Meter180", "x": 400, "y": 60, "variable": "MAIN.fSpeed", "scale_start": 0, "scale_end": 100}
 ]}
 ```
@@ -55,6 +55,8 @@
 - 刻度和量程：Slider、Bar、Meter180、Meter360 用 scale_start、scale_end、main_tick、sub_tick（后三个还有 unit）；不给 main_tick 时按量程自动取合适的间隔；ProgressBar 用 min、max；SpinControl 用 min、max、step。
 - 灯和开关颜色：style，取 Yellow、Red、Green、Blue、Gray。
 - 开关：mode="TOGGLE" 保持，mode="TAP" 点动。
+
+说明文字：一律写在控件的 tooltip，不写进输入框的对话框标题。标题在 XAE 里是表达式，文字写进去会报“无效的表达式配置”；只有变量名（如 GVL_Text.sTitle）才能作标题。旧画面用 plc_autofix 一次改好。
 
 ## 五、动作
 | 需要 | 写法 |
@@ -95,9 +97,8 @@
 - 没有真实编译（NATIVE_XAE）就不要说画面可用；第一次在这台电脑上用时，请用户在 XAE 里打开画面看一眼。
 
 ## 中文乱码
-运行时中文显示成 Öá 这类字符，说明没有启用 Unicode。按顺序做：
-1. visu_manager(project, repair=true)：中文改用中文字体，灯改用正确样式名。
-2. 请用户在 XAE 中双击 Visualization Manager，勾选 Use Unicode strings，保存。这一步工具不能代做。
-3. visu_manager(project, unicode=true)：补上编译定义 VISU_USEWSTRING。返回 USER_ACTION 说明第 2 步还没做或没保存。
-4. visu_check 没有 Unicode 相关问题 → xae_build(clean=true) → 用户下载后看画面。
-两处只改一处，编译会报 inconsistent Unicode settings。PLC 的 STRING 变量里不要放中文。
+编辑器里正常、激活后显示成 Öá 这类字符，说明工程没有启用 Unicode。服务 4.2 起自动处理，不需要用户在 XAE 里勾选：
+1. xae_build：发现画面有中文就写好 Use Unicode strings 勾选项和编译定义 VISU_USEWSTRING，重新加载并清理重编，返回 unicode_enabled。只想改文件时用 visu_manager(project, repair=true)，它也会修字体和灯样式。
+2. visu_check：没有乱码相关的问题。提示“STRING 变量里有中文”时，把该变量改成 WSTRING，中文改用双引号，例如 wsText : WSTRING(40) := "运行"。
+3. 编译 0 错误后，请用户重新激活并下载，再看画面。只做在线修改不会生效。
+勾选项存在 .plcproj 里。管理器文件 .TcVMO 里的 UseUnicodeStrings 总是 Undefined，不要据此判断，也不要去改它。

@@ -215,10 +215,74 @@ $mine.ToolWindows = $keep
 Check ($mine.Cmds.Count -eq $n) 'build: no command is executed in the window (no focus change)'
 Check ($limit -eq 180000) 'build: long retry limit; short for reads'
 
-foreach ($op in 'activate', 'login', 'logout') { Check ((Code { Invoke-Op $op (A @{ boot = $false }) }) -eq 'OFFLINE_MODE') ('offline: worker refuses ' + $op) }
+foreach ($op in 'activate', 'login', 'logout', 'plc_command') { Check ((Code { Invoke-Op $op (A @{ boot = $false }) }) -eq 'OFFLINE_MODE') ('offline: worker refuses ' + $op) }
 Check ($mine.Solution.Sm.Log.Count -eq 0) 'offline: nothing reached the system manager'
 Check ((Code { Invoke-Op 'consume' (A @{ path = 'TIID'; xml = '<TreeItem><DeviceDef><ScanBoxes>1</ScanBoxes></DeviceDef></TreeItem>' }) }) -eq 'OFFLINE_MODE') 'offline: field scan through raw XML refused'
+Check ((Code { Invoke-Op 'xml' (A @{ path = 'TIID' }) }) -eq 'OFFLINE_MODE' -and (Code { Invoke-Op 'consume' (A @{ path = 'TIID'; xml = '<TreeItem><DeviceGrpDef><ReloadDevices>true</ReloadDevices></DeviceGrpDef></TreeItem>' }) }) -eq 'OFFLINE_MODE') 'offline: reading TIID starts a device scan, so it is refused'
 Check ((Code { Invoke-Op 'target_set' (A @{ netid = '9.9.9.9.1.1' }) }) -eq 'OFFLINE_MODE' -and $mine.Solution.Sm.Net -eq '1.1.1.1.1.1') 'offline: foreign target refused'
+
+# 4.3: the run commands of a start_control session. Stand-ins record what XAE would get.
+$sm0 = $script:sm
+$plc = New-Object PSObject -Property @{ BootProjectAutostart = $null; Boots = 0; Xml = (New-Object System.Collections.ArrayList); In = $false }
+$plc | Add-Member ScriptMethod GenerateBootProject { param($on) $this.Boots++ }
+$plc | Add-Member ScriptMethod ConsumeXml { param($x) [void]$this.Xml.Add($x); if ($x -match 'LoginCmd') { $this.In = $true } }
+$plc | Add-Member ScriptMethod ProduceXml { param($b) '<TreeItem><LoggedIn>' + ([string]$this.In).ToLower() + '</LoggedIn></TreeItem>' }
+$run = New-Object PSObject -Property @{ Net = '5.5.5.5.1.1'; Log = (New-Object System.Collections.ArrayList); Item = $plc }
+$run | Add-Member ScriptMethod GetTargetNetId { $this.Net }
+$run | Add-Member ScriptMethod LookupTreeItem { param($p) $this.Item }
+$run | Add-Member ScriptMethod ActivateConfiguration { [void]$this.Log.Add('activate') }
+$run | Add-Member ScriptMethod StartRestartTwinCAT { [void]$this.Log.Add('restart') }
+$script:sm = $run
+$gp = ${function:Get-Plcs}; $gl = ${function:Get-LocalNetId}; $gh = ${function:Use-Helper}
+function Get-Plcs { return ,@(@{ name = 'P'; path = 'TIPC^P'; project_path = 'TIPC^P^P Project' }) }
+function Get-LocalNetId { '5.5.5.5.1.1' }
+function Use-Helper($n, $s) { $false }
+$script:runSession = $true
+$r = Invoke-Op 'activate' (A @{ boot = $true; autostart = $true })
+Check ($r.activated -and $plc.Boots -eq 1 -and $plc.BootProjectAutostart -eq $true -and ($run.Log -join ',') -eq 'activate,restart') 'run session: boot project with autostart, activate, then restart'
+$null = Invoke-Op 'activate' (A @{ boot = $true; autostart = $false })
+Check ($plc.BootProjectAutostart -eq $false -and $plc.Boots -eq 2) 'run session: boot project without autostart when the PLC is to stay stopped'
+$r = Invoke-Op 'plc_command' (A @{ command = 'reset_cold'; path = 'TIPC^P'; project_path = 'TIPC^P^P Project' })
+Check ($r.logged_in_first -and $plc.Xml.Count -eq 2 -and $plc.Xml[0] -match '<LoginCmd>true' -and $plc.Xml[1] -match '<ResetColdCmd>true') 'PLC command: logs in first'
+$r = Invoke-Op 'plc_command' (A @{ command = 'stop'; path = 'TIPC^P'; project_path = 'TIPC^P^P Project' })
+Check (-not $r.logged_in_first -and $plc.Xml.Count -eq 3 -and $plc.Xml[2] -match '<StopCmd>true') 'PLC command: already logged in, no second login'
+$null = Invoke-Op 'plc_command' (A @{ command = 'boot_project'; path = 'TIPC^P'; project_path = 'TIPC^P^P Project' })
+Check ($plc.Boots -eq 3 -and $plc.BootProjectAutostart -eq $true -and $plc.Xml.Count -eq 3 -and $run.Log.Count -eq 4) 'PLC command: boot project alone, no restart'
+$null = Invoke-Op 'login' (A @{ project_path = 'TIPC^P^P Project'; start = $true })
+Check ($plc.Xml[3] -match '<LoginCmd>true</LoginCmd><StartCmd>true</StartCmd>') 'login and start in one request'
+Check ((Code { Invoke-Op 'plc_command' (A @{ command = 'format_c'; path = 'x'; project_path = 'x' }) }) -eq 'INVALID_ARGS') 'PLC command: only the listed ones'
+Check ((Code { Invoke-Op 'consume' (A @{ path = 'TIPC'; xml = '<TreeItem><Commands><StartCmd>true</StartCmd></Commands></TreeItem>' }) }) -eq 'OFFLINE_MODE') 'run session: no commands through raw XML'
+$n = $plc.Xml.Count
+$r = Invoke-Op 'xml' (A @{ path = 'TIID' })
+$null = Invoke-Op 'consume' (A @{ path = 'TIID^M'; xml = '<TreeItem><DeviceDef><ScanBoxes>1</ScanBoxes></DeviceDef></TreeItem>' })
+Check ($r.xml -match 'LoggedIn' -and $plc.Xml.Count -eq $n + 1 -and $plc.Xml[$n] -match 'ScanBoxes') 'run session: a field scan of this PC reaches XAE'
+Check ((Code { Invoke-Op 'consume' (A @{ path = 'TIID'; xml = '<TreeItem><ScanBoxes>1</ScanBoxes><StartCmd>true</StartCmd></TreeItem>' }) }) -eq 'OFFLINE_MODE') 'run session: no command hidden behind a scan'
+$keepDte = $script:dte
+function NewDoc($n, $ok) { $d = New-Object PSObject -Property @{ FullName = (Join-Path $tmp $n); Saved = $false; Ok = $ok }; $d | Add-Member ScriptMethod Save { if (-not $this.Ok) { throw 'locked' }; $this.Saved = $true }; $d }
+$docA = NewDoc 'A.TcVIS' $true; $docB = NewDoc 'B.TcVIS' $true; $docC = NewDoc 'C.TcVIS' $false
+$script:dte = New-Object PSObject -Property @{ Documents = @($docA, $docB, $docC) }
+$r = Invoke-Op 'save_docs' (A @{ files = @($docA.FullName, $docC.FullName) })
+Check ($docA.Saved -and -not $docB.Saved -and $r.unsaved.Count -eq 2 -and $r.problems.Count -eq 1) 'save_docs: only the named documents, and what stayed unsaved'
+$script:dte = $keepDte
+$bad = New-Object PSObject -Property @{ BootProjectAutostart = $null }
+$bad | Add-Member ScriptMethod GenerateBootProject { param($on) throw 'does not compile' }
+$run.Item = $bad; $n = $run.Log.Count
+Check ((Code { Invoke-Op 'activate' (A @{ boot = $true; strict = $true }) }) -eq 'BUILD_FAILED' -and $run.Log.Count -eq $n) 'own project: a PLC that does not compile stops before the activation'
+$r = Invoke-Op 'activate' (A @{ boot = $true })
+Check ($r.warnings.Count -eq 1 -and $run.Log.Count -eq $n + 2) 'workspace project: a boot project that fails stays a warning'
+$run.Item = $plc
+$run.Net = '127.0.0.1.1.1'; $n = $run.Log.Count
+$r = Invoke-Op 'activate' (A @{ boot = $false })
+Check ($r.activated -and $run.Log.Count -eq $n + 2) 'run session: a project whose target is <Local> (127.0.0.1.1.1) is this PC'
+function Get-LocalNetId { '' }
+Check (Test-LocalTarget '127.0.0.1.1.1') 'local target: also when the registry gives no NetId'
+Check (-not (Test-LocalTarget '9.9.9.9.1.1') -and -not (Test-LocalTarget '')) 'local target: nothing else is let through then'
+function Get-LocalNetId { '5.5.5.5.1.1' }
+$run.Net = '9.9.9.9.1.1'; $n = $run.Log.Count
+Check ((Code { Invoke-Op 'xml' (A @{ path = 'TIID' }) }) -eq 'TARGET_NOT_ALLOWED') 'run session: no scan on another target'
+Check ((Code { Invoke-Op 'activate' (A @{ boot = $true }) }) -eq 'TARGET_NOT_ALLOWED' -and $run.Log.Count -eq $n) 'run session: another target is refused by the worker itself'
+$script:runSession = $false; $script:sm = $sm0
+Set-Item function:Get-Plcs $gp; Set-Item function:Get-LocalNetId $gl; Set-Item function:Use-Helper $gh
 Check ([TcMcp.Rot]::ParsePid('!TcXaeShell.DTE.15.0:4711', @('TcXaeShell.DTE.15.0')) -eq 4711 -and [TcMcp.Rot]::ParsePid('!Excel.Application:5', @('TcXaeShell.DTE.15.0')) -eq 0) 'ROT name parsing'
 $env:TCMCP_CACHE = Join-Path $tmp 'cache'; $script:cache = $env:TCMCP_CACHE
 Add-Compiled 'x' 'public static class TcxCacheA { public static int V() { return 7; } }' @()
@@ -273,9 +337,48 @@ $b | Add-Member NoteProperty Built ''
 $b | Add-Member -Force ScriptMethod BuildProject { param($c, $u, $w) $this.Built = $c + '|' + $u }
 $r = Invoke-Op 'build_project' (A @{ project = 'Drv'; config = 'Release|TwinCAT RT (x64)'; max = 10 })
 Check ($b.Built -eq 'Release|TwinCAT RT (x64)|F\Drv.vcxproj') 'build one project, also inside a solution folder'
+Check ((Code { Invoke-Op 'link_many' (A @{ rows = @((A @{ a = 'TIPC^a'; b = 'TIID^b' }), (A @{ a = 'TIPC^a'; b = 'TISC^x' })) }) }) -eq 'SAFETY_READ_ONLY') 'link_many: one TwinSAFE end refuses the whole request'
 foreach ($op in 'create', 'delete', 'rename', 'consume', 'link', 'import_child', 'disable') {
     Check ((Code { Invoke-Op $op (A @{ path = ' tisc^S'; parent = 'TISC'; a = 'TIID^x'; b = 'TISC^y'; name = 'n'; xml = '<TreeItem/>' }) }) -eq 'SAFETY_READ_ONLY') ('TwinSAFE is read only: ' + $op)
 }
+# 5.1: devices named in several ways, C++ wizards, the error list, network cards, a Scope project added
+$script:asked = New-Object System.Collections.ArrayList
+function Refuse([int]$hr) { throw (New-Object Runtime.InteropServices.COMException 'refused', $hr) }
+$node = New-Item2 'N'
+$node | Add-Member -Force ScriptMethod CreateChild { param($n, $s, $b, $i) [void]$script:asked.Add("$s/$i"); if ($i -eq 'GOOD') { return (New-Item2 $n) }; if ($i -eq 'BUSY') { Refuse -2147418111 }; Refuse -1739522045 }
+$r = Invoke-Op 'create' (A @{ parent = 'TIID'; name = 'B'; tries = @((A @{ subtype = 9099; info = 'EL7211' }), (A @{ subtype = 9099; info = 'GOOD' }), (A @{ subtype = 1; info = 'NEVER' })) })
+Check ($r.name -eq 'B' -and $r.used.info -eq 'GOOD' -and $r.refused.Count -eq 1 -and ($script:asked -join ' ') -eq '9099/EL7211 9099/GOOD') 'create: the next way is tried only after "unknown type", and stops at the first that works'
+Check ((Code { Invoke-Op 'create' (A @{ parent = 'TIID'; name = 'B'; tries = @((A @{ subtype = 9099; info = 'x' }), (A @{ subtype = 9099; info = 'y' })) }) }) -eq 'TYPE_UNKNOWN') 'create: all ways refused'
+$script:asked.Clear()
+Check ((Code { Invoke-Op 'create' (A @{ parent = 'TIID'; name = 'B'; tries = @((A @{ subtype = 9099; info = 'BUSY' }), (A @{ subtype = 9099; info = 'GOOD' })) }) }) -ne 'NONE' -and $script:asked.Count -eq 1) 'create: any other error ends it at once'
+$r = Invoke-Op 'cpp_create' (A @{ parent = 'TIXC'; name = 'C'; tries = @((A @{ subtype = 0; info = 'x' }), (A @{ subtype = 0; info = 'GOOD' })) })
+Check ($r.created -and $r.name -eq 'C') 'cpp_create: name of the wizard, then its file'
+Check ((Code { Invoke-Op 'cpp_create' (A @{ parent = 'TIXC'; name = 'C'; subtype = 0; info = 'x' }) }) -eq 'CPP_WIZARD_FAILED') 'cpp_create: a refused wizard is named'
+$keepFns = @(${function:Get-Errors}, ${function:Use-Vs})
+$script:left = 2
+function Get-Errors($max) { return @{ total = $script:left; counts = @{ error = $script:left; warning = 0; message = 0 }; items = @(1..2 | ForEach-Object { @{ level = 'error'; text = 'old' } }); list_readable = $true } }
+function Use-Vs { return $false }
+$was = $mine
+$mine | Add-Member -Force ScriptMethod ExecuteCommand { param($c) [void]$this.Cmds.Add($c); if ($c -match 'ErrorList') { if ($script:noClear) { throw 'not available' }; $script:left = 0 } }
+$script:dte = $mine; $script:noClear = $true
+$r = Clear-ErrorList
+Check (-not $r.cleared -and $r.problem -and $r.left.error -eq 2) 'error list: a missing command is told, not hidden'
+$script:noClear = $false
+$r = Clear-ErrorList
+Check ($r.cleared -and $r.before.error -eq 2 -and $r.left.error -eq 0 -and $r.errors.Count -eq 2 -and $r.command -match 'ErrorList') 'error list: cleared and read back, with what was in it'
+${function:Get-Errors} = $keepFns[0]; ${function:Use-Vs} = $keepFns[1]
+function Get-CimInstance { return @((A @{ Name = 'Intel'; NetConnectionID = 'LAN'; GUID = '{1}'; MACAddress = '00:01'; ServiceName = 'e1d'; NetConnectionStatus = 2 }), (A @{ Name = 'Virtual'; NetConnectionID = ''; GUID = $null; MACAddress = $null; ServiceName = ''; NetConnectionStatus = $null })) }
+$r = Invoke-Op 'adapters' (A @{})
+Check ($r.adapters.Count -eq 1 -and $r.adapters[0].connected -and $r.adapters[0].guid -eq '{1}') 'adapters: only cards that can be bound'
+Remove-Item function:Get-CimInstance
+$prjWas = $mine.Solution.Projects
+$mine.Solution.Projects = @()
+$mine.Solution | Add-Member -Force ScriptMethod AddFromFile { param($f, $x) $this.Projects = @((A @{ Name = 'Scope'; Kind = 'x'; FullName = $f; ProjectItems = @((New-Object PSObject -Property @{ Name = 'A.tcscopex' })) })) }
+$mine.Solution | Add-Member -Force ScriptMethod SaveAs { param($f) $script:savedAs = $f }
+$r = Invoke-Op 'scope_add' (A @{ file = 'C:\w\Scope.tcmproj'; item = '' })
+Check ($r.added -and @($r.scopes).Count -eq 1 -and $r.scopes[0].name -eq 'A.tcscopex' -and $script:savedAs -eq $mine.Solution.FullName) 'scope_add: the project joins the open solution, which is saved'
+$mine.Solution.Projects = $prjWas
+
 # 3.2: silent mode, errors first, position, details of a failure, mapping, platform
 $script:sm = $null
 $set = A @{ SilentMode = $false; Turns = (New-Object System.Collections.ArrayList) }
@@ -326,6 +429,10 @@ Check ($r.matched -eq 2 -and -not $r.truncated -and $r.system_messages -eq 'box 
 $h = Get-FailureDetail 'link'
 Check ($h.system_messages -eq 'box not found' -and (Get-FailureDetail 'errors').Count -eq 0) 'failure details: messages of the system manager for changes only'
 
+$sm2 | Add-Member ScriptMethod LinkVariables { param($x, $y) if ($y -match 'bad') { throw 'no such variable' }; [void]$this.Log.Add("link $x|$y") }
+$r = Invoke-Op 'link_many' (A @{ rows = @((A @{ a = 'P1'; b = 'I1' }), (A @{ a = 'P2'; b = 'bad' }), (A @{ a = 'P3'; b = 'I3' })) })
+Check ($r.items.Count -eq 3 -and $r.items[0].ok -and -not $r.items[1].ok -and $r.items[1].error -match 'no such variable' -and $r.items[2].ok -and $sm2.Log -contains 'link P3|I3') 'link_many: a refused link is reported and the others still follow'
+$sm2.Log.Clear()
 Check ((Code { Invoke-Op 'mapping_clear' (A @{}) }) -eq 'SAFETY_READ_ONLY' -and $sm2.Map -match 'M\.a') 'mapping: not cleared while a TwinSAFE link exists'
 Check ((Code { Invoke-Op 'mapping_import' (A @{ xml = $sm2.Map }) }) -eq 'SAFETY_READ_ONLY') 'mapping: a file with TwinSAFE links is refused'
 Check ((Code { Invoke-Op 'unlink' (A @{ a = 'TIPC^P^I^M.s'; b = '' }) }) -eq 'SAFETY_READ_ONLY' -and $sm2.Log.Count -eq 0) 'unlink all: refused for a variable with a TwinSAFE link'

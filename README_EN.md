@@ -8,15 +8,52 @@
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-2E86AB)
-![Tools](https://img.shields.io/badge/MCP_tools-178-E4572E)
-![Checks](https://img.shields.io/badge/self--checks-1822_passed_(simulated)-F3A712)
+![Tools](https://img.shields.io/badge/MCP_tools-194-E4572E)
+![Functions](https://img.shields.io/badge/functions-574-8E44AD)
+![Checks](https://img.shields.io/badge/self--checks-2190_passed_(simulated)-F3A712)
 ![License](https://img.shields.io/badge/license-MIT-4CAF50)
+
+<img src="docs/images/demo_servo_en.webp" alt="Offline simulation: arm, curves and operator screen of a 6-axis servo project" width="100%">
+
+**A 6-axis CiA402 servo project generated in one go**: 29 program objects, 9 operator screens, 11 tests.<br>The animation shows 13 seconds in the offline simulator: enable, six-axis positioning, switch to velocity mode, a fault on J5, reset and return to zero.
+
+</div>
+
+> **Where the animation comes from**: positions, velocities, states and trip reasons are calculated cycle by cycle from the project's ST code and its built-in simulated motors. **It is not an XAE screenshot and no real motor was connected.** The arm is only an illustration. Run it again yourself with [`examples/servo_demo`](examples/servo_demo); TwinCAT is not needed. Generated screens are in Chinese.
+
+## How many tools and functions
+
+| | Count | Notes |
+|---|:---:|---|
+| **MCP tools** | 194 | Commands the AI can call, see the [tool list](docs/工具清单.md) (Chinese) |
+| **PLC / TwinCAT functions** | 574 | 1028 items are listed from the Beckhoff documentation; tools handle 574 of them and cover another 111 in part. See the [feature list](docs/PLC和TwinCAT功能总清单.xlsx) (Chinese) |
+| **Library entries** | 11240 | Function blocks, functions and types of the Beckhoff libraries that can be looked up by name |
+
+## One sentence, one project
+
+> Make a 6-axis CiA402 servo project with CSP, CSV and CST and operator screens, on simulated motors first
+
+The AI makes one call:
+
+```json
+{"tool": "servo_project", "arguments": {
+  "name": "Arm6", "scan": false, "simulate": 6, "modes": ["CSP", "CSV", "CST"],
+  "axes": [{"name": "J1"}, {"name": "J2"}, {"name": "J3"}, {"name": "J4"}, {"name": "J5"}, {"name": "J6"}]
+}}
+```
+
+| Result (offline) | |
+|---|---|
+| Program objects | 29: state machine, simulated motor, SDO access, global variables |
+| Operator screens | 9 with 1036 controls, 0 errors found |
+| Scope files | 6, one per axis |
+| Built-in tests | 11, all passed |
+
+## More generated screens
 
 <img src="docs/images/visu_axis.webp" alt="Generated operator screen for an NC axis" width="100%">
 
-**A motor control project generated in one call**: two axes, 28 program objects and 9 operator screens.<br>This is an offline preview of one screen, drawn by `visu_preview`. The final look is decided by XAE. Generated labels are in Chinese.
-
-</div>
+An NC axis screen from `motion_project`, drawn by `visu_preview`. The final look is decided by XAE.
 
 ## Features
 
@@ -35,8 +72,11 @@
 | **Handover check** | Versions, missing files, absolute paths, simulation switches, I/O lists, effects of an online change | Can save a baseline to compare with on another computer |
 | **I/O and fieldbus** | EtherCAT, CANopen, PROFINET, PROFIBUS | Up to 200 steps in one batch, all checked before any is executed |
 | **Project configuration** | Task cycles, NC axes, variable links, libraries | Reads links back after linking; mappings can be exported, compared and restored |
-| **C++ modules** | Read and edit source, add inputs and outputs, build | Build errors point to file and line; generated code sections are protected |
-| **Runtime monitoring** | Read variables, sampling, triggered recording, Scope recording and export, EtherCAT state | Read-only; writing variables, downloads and start/stop are off by default |
+| **C++ modules** | Create modules, read and edit source, add inputs and outputs, build, create instances | Build errors point to file and line. Creating and building needs a full Visual Studio, TcXaeShell alone is not enough; missing parts are listed first |
+| **Servo projects** | I/O scan, CiA402 drive detection, PDO completion, binding to NC axes or the PLC, CSP / CSV / CST, SDO access, screens | Generated in one call by `servo_project`; runs on a simulated motor first when there is no hardware |
+| **Working on an existing project** | Edits the project you have open, without a copy | Confirmed once on the desktop, and the whole project is backed up first |
+| **File transfer** | Sends records, archives, `.xti` and `.tcscopex` files from the AI's computer to the TwinCAT computer | One-time address, SHA-256 check, no overwriting, no programs or scripts |
+| **Runtime monitoring** | Read variables, sampling, triggered recording, Scope recording and export, EtherCAT state | Read-only; writing variables, activation and start/stop are off by default |
 | **XAE crash recovery** | Reopens XAE after a crash and carries on; groups crash records and reads dumps | Stops after two crashes; only replaces an XAE it started itself with nothing unsaved. Steps for the machine: [XAE崩溃处理](docs/XAE崩溃处理.md) (Chinese) |
 | **Long jobs** | Queueing, recovery after a lost connection, cancelling | Results are retrieved with the same key, so nothing runs twice |
 
@@ -94,7 +134,7 @@ git clone https://github.com/ExistofYan/twincat-mcp.git
 cd twincat-mcp
 .\selftest.bat      # simulated self-check, does not open XAE
 .\diagnose.bat      # read-only check of this computer
-.\start_local.bat   # start the local server
+.\start.bat         # start the server: choose local or LAN the first time, later just double-click
 ```
 
 The server writes a client configuration to `output/`. Merge its `twincat` entry into your `mcp.json`:
@@ -117,13 +157,13 @@ Then copy `client/skills/twincat-mcp` into your client's skills folder. The Skil
 | L1 | Project analysis, editing code in a copy | On locally; chosen at start-up on a LAN |
 | L2 | XAE builds and configuration | On locally; chosen at start-up on a LAN |
 | L3 | Read-only monitoring | On locally; chosen at start-up on a LAN |
-| L4 | Activate, download, write variables, start/stop | **Off**; when enabled, every action still needs confirmation on the desktop |
+| L4 | Activate, download, write variables, start/stop | **Off**; opened only by typing `CONTROL` at each start, and actions that can move an axis still need confirmation on the desktop |
 
 ## Test status
 
 | Check | Result |
 |---|---|
-| 1822 self-checks (XAE and ADS are **simulated**) | All passed |
+| 2190 self-checks (XAE and ADS are **simulated**) | All passed |
 | 300 engineering tasks (project copies, offline simulation and made-up data) | All ran through; 283 of them still need a check in a real environment. See the [results](docs/题库300题结果.xlsx) (Chinese) |
 | Real XAE | Some features were used and corrected from the feedback; the corrected version has not been fully retested. Run `onsite_check.bat` first |
 
@@ -136,6 +176,7 @@ This tool does not replace review by an engineer. Do not use it directly on prod
 | `server/` | Server source |
 | `scripts/` | Launch scripts and the XAE worker |
 | `client/` | Skill, agent instructions, sample configuration |
+| `examples/` | 6-axis servo demo that you can run again |
 | `projects/` | Virtual sample projects used by the self-check |
 | `tests/` | Self-checks |
 | `docs/` | Tool list, function tree, feature list, task results, architecture, installation, extension guide |

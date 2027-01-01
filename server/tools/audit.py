@@ -57,15 +57,15 @@ def _versions(root, rel):
         low = p.suffix.lower()
         try:
             if low == '.sln':
-                t = p.read_text(encoding='utf-8-sig', errors='replace')
+                t = fs.text_of(p)
                 m = re.search(r'VisualStudioVersion\s*=\s*([\d.]+)', t)
                 out['solutions'].append({'file': p.relative_to(root).as_posix(), 'shell': m[1] if m else None})
             elif low == '.tsproj':
-                a = re.search(r'<TcSmProject\b[^>]*>', p.read_text(encoding='utf-8-sig', errors='replace'))
+                a = re.search(r'<TcSmProject\b[^>]*>', fs.text_of(p))
                 g = lambda k: (m[1] if a and (m := re.search(rf'\b{k}="([^"]*)"', a[0])) else None)
                 out['tsproj'].append({'file': p.relative_to(root).as_posix(), 'tc_version': g('TcVersion'), 'pinned': g('TcVersionFixed') == 'true'})
             elif low == '.plcproj':
-                t = p.read_text(encoding='utf-8-sig', errors='replace')
+                t = fs.text_of(p)
                 i = plcproj.info(t)
                 m = re.search(r'<ProgramVersion>([^<]+)<', t)
                 fixed = {x['name'].split(',')[0].strip().lower(): x['resolution'] for x in i['libraries'] if x['kind'] == 'PlaceholderResolution'}
@@ -103,7 +103,7 @@ def _paths(root):
         low, at = p.suffix.lower(), p.relative_to(root).as_posix()
         if low not in SOURCE or p.stat().st_size > 32 << 20:
             continue
-        t = p.read_text(encoding='utf-8-sig', errors='replace')
+        t = fs.text_of(p)
         for m in list(ABSOLUTE.finditer(t))[:20]:
             line = t.count('\n', 0, m.start()) + 1
             code = low in ('.tcpou', '.tcgvl', '.tcdut')
@@ -131,7 +131,7 @@ def _leftovers(root):
             continue
         at = p.relative_to(root).as_posix()
         try:
-            o = tcobj.parse(p.read_text(encoding='utf-8-sig'))
+            o = tcobj.parse(fs.text_of(p))
         except (c.ToolError, UnicodeDecodeError):
             continue
         for label, part, text in analysis._parts(at, o):
@@ -160,7 +160,7 @@ def _written_inputs(rel):
             if str(v.get('at') or '').upper().startswith('%I'):
                 ins[(o['name'] + '.' + v['name']) if o['tag'] == 'GVL' else v['name']] = r
     for n, r in ins.items():
-        for h in analysis.xref(rel, n)['hits']:
+        for h in analysis.xref(rel, n, qualified=False)['hits']:
             if h['kind'] == 'write' and (('.' in n) or h['file'] == r):
                 find.append({'level': 'warning', 'kind': '写了输入变量', 'file': h['file'], 'object': h['object'], 'line': h['line'], 'message': h['code'], 'about': '输入变量由现场提供，程序写入多半是仿真反馈残留'})
     return find
@@ -254,12 +254,13 @@ def _points(file, rows):
         d = DIR.get(r.get('direction', '').lower())
         typ = (r.get('type') or ('INT' if r.get('direction', '').lower() in ('ai', 'ao', '模拟输入', '模拟输出') else 'BOOL')).upper()
         pol = r.get('polarity', '').lower()
-        q = {'row': i, 'tag': r.get('tag', ''), 'terminal': r.get('terminal') or None, 'direction': d, 'type': typ, 'inverted': pol in ('nc', '常闭', '反', '取反', 'low', 'active low', '低有效', '-', '负'), 'comment': r.get('comment', '')}
-        if not re.fullmatch(r'[A-Za-z_]\w{0,60}', q['tag']):
+        owner, _, short = r.get('tag', '').rpartition('.')
+        q = {'row': i, 'tag': short, 'owner': owner,  'terminal': r.get('terminal') or None, 'direction': d, 'type': typ, 'inverted': pol in ('nc', '常闭', '反', '取反', 'low', 'active low', '低有效', '-', '负'), 'comment': r.get('comment', '')}
+        if not re.fullmatch(r'[A-Za-z_]\w{0,60}', q['tag']) or owner and not re.fullmatch(r'[A-Za-z_]\w*(\.[A-Za-z_]\w*)*', owner):
             bad.append({'row': i, 'tag': q['tag'], 'problem': '变量名为空或含有不允许的字符'})
-        elif q['tag'].lower() in tags:
-            bad.append({'row': i, 'tag': q['tag'], 'problem': f'和第 {tags[q["tag"].lower()]} 行重名'})
-        tags.setdefault(q['tag'].lower(), i)
+        elif r['tag'].lower() in tags:
+            bad.append({'row': i, 'tag': r['tag'], 'problem': f'和第 {tags[r["tag"].lower()]} 行重名'})
+        tags.setdefault(r.get('tag', '').lower(), i)
         if d is None:
             bad.append({'row': i, 'tag': q['tag'], 'problem': '方向不明确：' + (r.get('direction') or '空')})
         t = (q['terminal'] or '').lower()
@@ -287,6 +288,9 @@ def io_points(action, file=None, rows=None, project=None, system=None, gvl='GVL_
     if action.lower() == 'generate':
         if any('方向' in b['problem'] or '重名' in b['problem'] or '不允许' in b['problem'] for b in bad):
             return dict(out, result='FAIL', next='先改正点表中的重名和方向问题，没有生成代码')
+        other = sorted({p['owner'] for p in pts if p['owner'] and p['owner'].split('.')[-1].lower() != gvl.lower()})
+        if other:
+            raise c.ToolError('INVALID_ARGS', f'点表里的变量属于 {"、".join(other)}，这次生成的是 {gvl}', '点表只写变量名，或用 gvl 给出同一个名称')
         note = lambda p: f'// {p["comment"]}' + (f'；端子 {p["terminal"]}' if p['terminal'] else '；端子待定') + ('；常闭，逻辑取反' if p['inverted'] else '')
         raw = lambda p: p['tag'] + '_Raw' if p['inverted'] else p['tag']
         dec = "{attribute 'qualified_only'}\nVAR_GLOBAL\n" + ''.join(f'    {raw(p)} AT %{"I" if p["direction"] == "in" else "Q"}* : {p["type"]};  {note(p)}\n' + (f'    {p["tag"]} : {p["type"]};  // 逻辑信号：TRUE 表示条件成立\n' if p['inverted'] else '') for p in pts) + 'END_VAR\n'
@@ -303,7 +307,7 @@ def io_points(action, file=None, rows=None, project=None, system=None, gvl='GVL_
     for r, o in objs:
         for v in st.vars_of(o.get('declaration') or ''):
             if v.get('at'):
-                have[v['name'].lower()] = {'path': o['name'] + '.' + v['name'], 'type': v['type'], 'dir': 'in' if str(v['at']).upper().startswith('%I') else 'out', 'gvl': o['tag'] == 'GVL'}
+                have[(o['name'] + '.' + v['name']).lower()] = have[v['name'].lower()] = {'path': o['name'] + '.' + v['name'], 'type': v['type'], 'dir': 'in' if str(v['at']).upper().startswith('%I') else 'out', 'gvl': o['tag'] == 'GVL'}
     linked = None
     if system:
         linked = {}
@@ -313,7 +317,8 @@ def io_points(action, file=None, rows=None, project=None, system=None, gvl='GVL_
                     linked[var.split('^')[-1].lower()] = (other + '^' + ov)
     more, table = [], []
     for p in pts:
-        v = have.get((p['tag'] + '_raw').lower()) or have.get(p['tag'].lower())
+        pre = p['owner'].split('.')[-1].lower() + '.' if p['owner'] else ''
+        v = have.get(pre + (p['tag'] + '_raw').lower()) or have.get(pre + p['tag'].lower())
         row = {'tag': p['tag'], 'terminal': p['terminal'], 'variable': v['path'] if v else None}
         if v is None:
             more.append({'row': p['row'], 'tag': p['tag'], 'problem': '工程里没有这个 I/O 变量'})
@@ -327,17 +332,17 @@ def io_points(action, file=None, rows=None, project=None, system=None, gvl='GVL_
                 if row['linked_to'] is None:
                     more.append({'row': p['row'], 'tag': p['tag'], 'problem': '没有链接到端子'})
             if v['dir'] == 'out':
-                w = [h for h in analysis.xref(pp, v['path'] if v['gvl'] else p['tag'])['hits'] if h['kind'] == 'write']
+                w = [h for h in analysis.xref(pp, v['path'] if v['gvl'] else p['tag'], qualified=False)['hits'] if h['kind'] == 'write']
                 row['writers'] = [f'{h["object"]}{"." + h["member"] if h["member"] else ""}:{h["line"]}' for h in w]
                 if len({(h['object'], h['member']) for h in w}) > 1:
                     more.append({'row': p['row'], 'tag': p['tag'], 'problem': '输出在多个对象里被写入：' + '、'.join(row['writers'])})
             else:
-                w = [h for h in analysis.xref(pp, v['path'] if v['gvl'] else p['tag'])['hits'] if h['kind'] == 'write']
+                w = [h for h in analysis.xref(pp, v['path'] if v['gvl'] else p['tag'], qualified=False)['hits'] if h['kind'] == 'write']
                 if w:
                     more.append({'row': p['row'], 'tag': p['tag'], 'problem': '程序写了输入变量：' + '、'.join(f'{h["object"]}:{h["line"]}' for h in w)})
         table.append(row)
     named = {p['tag'].lower() for p in pts} | {(p['tag'] + '_raw').lower() for p in pts}
-    extra = [v['path'] for k, v in have.items() if k not in named]
+    extra = [v['path'] for k, v in have.items() if '.' not in k and k not in named]
     return dict(out, result='PASS' if not bad and not more else 'FAIL', table=table, project_problems=more, not_in_table=extra, evidence='SOURCE_ONLY')
 
 
@@ -366,8 +371,8 @@ def _inventory(name):
             bad.append({'tool': k, 'problem': '参数和处理函数不一致：' + '、'.join(dict.fromkeys(miss + need))})
         if doc and f'`{k}`' not in doc and k not in doc:
             bad.append({'tool': k, 'problem': '工具清单文档里没有'})
-    out = {'registered': len(rows), 'visible_now': len(vis), 'hidden_now': [r['tool'] for r in rows if not r['visible']], 'by_level': {str(k): sum(r['level'] == k for r in rows) for k in range(5)}, 'tools': [r for r in rows if not name or name.lower() in r['tool']], 'problems': bad,
-           'paging': 'tools/list 一次返回全部，不分页，没有别名'}
+    out = {'registered': len(rows), 'visible_now': len(vis), 'listed_now': len(c.listed()), 'hidden_now': [r['tool'] for r in rows if not r['visible']], 'by_level': {str(k): sum(r['level'] == k for r in rows) for k in range(5)}, 'tools': [r for r in rows if not name or name.lower() in r['tool']], 'problems': bad,
+           'paging': 'tools/list 一次返回，不分页，没有别名' + ('；只列常用工具，其余用 twincat_call 执行（settings.json 的 tool_list）' if c.short_list() else '')}
     ps = c.ROOT / 'scripts/xae_worker.ps1'
     if ps.is_file():
         t = ps.read_text(encoding='utf-8-sig')

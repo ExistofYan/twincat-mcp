@@ -103,7 +103,7 @@ def _run():
 
 
 CLASS = (                                 # what a failure means for the next step
-    ('需要人处理', False, '停止，告诉用户要做什么；不要换别的办法绕开', ('NOT_CONFIRMED', 'OFFLINE_MODE', 'LEVEL_TOO_LOW', 'NOT_ALLOWED', 'WRITE_NOT_ALLOWED', 'TARGET_NOT_ALLOWED', 'SAFETY_READ_ONLY', 'READ_ONLY', 'PATH_NOT_ALLOWED', 'CUSTOM_BUILD_EVENT',
+    ('需要人处理', False, '停止，告诉用户要做什么；不要换别的办法绕开', ('NOT_CONFIRMED', 'XAE_DIALOG', 'NOT_CONFIG', 'OFFLINE_MODE', 'LEVEL_TOO_LOW', 'NOT_ALLOWED', 'WRITE_NOT_ALLOWED', 'TARGET_NOT_ALLOWED', 'SAFETY_READ_ONLY', 'READ_ONLY', 'PATH_NOT_ALLOWED', 'CUSTOM_BUILD_EVENT',
                                                                  'XAE_CLOSED', 'XAE_UNSAVED', 'XAE_AMBIGUOUS', 'XAE_OTHER_PROJECT', 'XAE_UNREACHABLE', 'XAE_NOT_FOUND', 'NOT_INSTALLED', 'CONFIRM_TIMEOUT', 'TOOL_LOCKED')),
     ('XAE 自身故障', False, '不要重试，也不要改工程文件：告诉用户 XAE 在崩溃，给出 crashes 里的特征，按 docs/XAE崩溃处理.md 处理', ('XAE_CRASHED',)),
     ('暂时忙', True, '等几秒后用同一个 request_key 加 retry=true 再做一次；连续两次仍忙就停止', ('XAE_BUSY', 'CONFIRM_BUSY', 'FILE_LOCKED', 'XAE_NOT_STARTED', 'XAE_NOT_RUNNING')),
@@ -118,7 +118,7 @@ def outcome(job):
         return None
     if job['state'] == 'done':
         return {'category': '完成', 'retryable': False, 'next': '取结果；不要重做'}
-    if job['state'] == 'unknown':
+    if job['state'] == 'unknown' and (job.get('result') or {}).get('code') != 'XAE_DIALOG':
         return {'category': '结果未知', 'retryable': False, 'next': next(x[2] for x in CLASS if x[0] == '结果未知')}
     if job['state'] == 'cancelled':
         return {'category': '已取消', 'retryable': True, 'next': '需要时用同一个 request_key 加 retry=true'}

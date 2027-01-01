@@ -58,7 +58,7 @@ def recovery(k):
 
         plan(k, 'build')
         e = k.err('xae_build', force=True)
-        k.ok(e['code'] == 'XAE_DIED' and e['crash']['module_built'] == '2026-09-28' and e['crash']['offset'] == '00b1d5f3', 'a crash in a build is reported with its record; the build is not repeated blindly')
+        k.ok(e['code'] == 'XAE_DIED' and e['crash']['module_built'] == '2026-09-28' and e['crash']['offset'] == '00b1d5f3', 'a crash in a build is reported with its record; after so many crashes in a row the build is not repeated any more')
         k.ok(k.call('xae_open', solution=sln)['project_loaded'] and asked == [], 'the next call starts XAE without asking again')
 
         # a crash while nothing was running, noticed by xae_status
@@ -85,13 +85,13 @@ def recovery(k):
         e = k.err('xae_build')
         k.ok(e['code'] in ('XAE_CLOSED', 'XAE_NOT_STARTED', 'NO_SOLUTION', 'XAE_NOT_RUNNING') and [x['pid'] for x in k.desk.rows()] == [], 'closed without a crash record: closed by the user, not opened again')
 
-        # an XAE of the user is never replaced
+        # an XAE of the user: since 4.9 a crash (not a window that was closed) is followed by a new one, as the user asked for on 2026-12-30
         k.fresh(3)
         path = str(fs.resolve(sln)[1])
         k.desk.add(701, path)
         plan(k, 'open')
-        e = k.err('xae_open', solution=sln, force=True)
-        k.ok(e['code'] == 'XAE_DIED' and e['crash'] and k.n('launches') == 0, 'the XAE of the user crashed: said, no other one opened instead')
+        r = k.call('xae_open', solution=sln, force=True)
+        k.ok(r['recovered']['before'][0]['crash'].startswith(SIG) and k.n('launches') == 1 and asked == [], 'the XAE of the user crashed: opened again, and said so')
 
         # a running XAE of ours in which the project does not load
         k.fresh(3)
@@ -196,7 +196,7 @@ def evidence(k):
         r = k.call('xae_crash_log', count=2)
         k.ok(r['found'] == 5 and r['signatures'][0] == {'signature': SIG + '00bce808', 'count': 2, 'last': '2026-12-28 01:30:00', 'module_built': '2026-09-28'} and len(r['events']) == 2, 'the same crash is counted, the most frequent first')
         k.ok(any('4 个不同位置' in x for x in r['conclusions']), 'different places: not one broken file')
-        k.ok(crash.gentle(), 'crashes from before the service started count too')
+        k.ok(not crash.gentle(), 'since 4.6: crashes from before the service started are shown, but do not slow down every opening')
         f = fs.AREAS['workspace'] / 'V41.hdmp'
         f.write_bytes(dump())
         r = k.call('xae_crash_log', dump='workspace/V41.hdmp')
@@ -209,7 +209,6 @@ def evidence(k):
         k.ok(minidump.built(0) is None and minidump.built(0xFFFFFFF0) is None, 'a stamp that is no date is not shown as one')
     finally:
         crash.SOURCE = old
-        crash._seen.clear()
 
 
 def on_site(k):

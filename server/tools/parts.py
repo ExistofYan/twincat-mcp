@@ -9,7 +9,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
 import common as c
-from lib import fs, links as lk, offline, tcobj
+from lib import cppenv, fs, links as lk, offline, tcobj
 from tools import automation, engineering as eng, mapping as mp
 from tools.automation import BRIDGE, T_SHORT
 from tools.engineering import NAME, PATH, T_EDIT
@@ -65,8 +65,8 @@ def _check_steps(steps):
 def _step(s):
     op = s['op']
     if op in ('add', 'box'):
-        r = BRIDGE.call('create', {'parent': s['parent'], 'name': s['name'], 'subtype': 9099 if op == 'box' else s['subtype'],
-                                   'info': eng.newest(s['product']) if op == 'box' else s.get('info') or '', **eng.at(s.get('before'))}, timeout=T_EDIT)
+        base = {'parent': s['parent'], 'name': s['name'], **eng.at(s.get('before'))}
+        r = eng.add_box(base, s['product'], eng.box_tries(s['product'], s.get('subtype'))) if op == 'box' else BRIDGE.call('create', {**base, 'subtype': s['subtype'], 'info': s.get('info') or ''}, timeout=T_EDIT)
         out = {'path': r.get('path') or s['parent'] + '^' + (r.get('name') or s['name'])}
         if s.get('before'):
             out['placed'] = r.get('placed')
@@ -96,6 +96,25 @@ def _step(s):
         return mp.connect(op, s['a'], s['b']) if s.get('b') else mp.unlink_all(s['a'])
     r = BRIDGE.call(op, {k: s[k] for k in ('path', 'name') if k in s}, timeout=T_EDIT)
     return {'path': r.get('path') or s['path']}
+
+
+@c.tool('xae_set_disabled', '停用或启用工程树里的节点（IO 设备、端子、轴、PLC 等），等于右键的 Disable/Enable。没有接硬件时先停用 IO 设备，再编译、激活。只改工程，重新激活后才在运行时生效；TwinSAFE 不能改。',
+        ('paths',), params={'paths': c.A(c.S('树路径，如 TIID^Device 1 (EtherCAT)', 400), '一个或多个节点', 50), 'disabled': c.B('true 停用（默认），false 启用')}, group='automation', readonly=False)
+def set_disabled(paths, disabled=True):
+    eng._need_open()
+    eng._keep()
+    rows = []
+    for p in paths:
+        try:
+            r = BRIDGE.call('disable', {'path': p, 'disable': bool(disabled)}, timeout=T_EDIT)
+            rows.append({'path': p, 'disabled': r['disabled'], 'ok': r['disabled'] == bool(disabled)})
+        except c.ToolError as e:
+            if e.code in ('XAE_DIED', 'XAE_BUSY', 'TIMEOUT', 'CANCELLED'):
+                raise
+            if len(paths) == 1:
+                raise
+            rows.append({'path': p, 'ok': False, 'problem': e.error})
+    return eng._modified({'items': rows, 'result': 'DONE' if all(r['ok'] for r in rows) else 'PARTIAL'})
 
 
 @c.tool('xae_batch', '一次执行多个工程树修改（最多 200 步）：add 新建节点、box 加 EtherCAT 端子、fieldbus 加现场总线对象和变量（参数同 fieldbus_add）、set 改参数、xml 写一段 XML、rename、delete、disable、enable、link 链接变量、unlink。'
@@ -159,6 +178,9 @@ BUS = {
     'eap': (112, 'TIID', 'EtherCAT 自动化协议（网络变量）'), 'eap_publisher': (9051, 'box', '网络变量发布端'), 'eap_subscriber': (9052, 'box', '网络变量订阅端'),
     'variable': (0, 'var', '节点中的变量（需要 data_type）'), 'module': (None, 'module', 'PROFINET 模块（position 为模块在 GSDML 中的序号）'),
 }
+# The terminal in the EtherCAT line that carries the interface; the interface itself is a device of its own under TIID.
+TERMINAL = {'canopen_master': 'EL6751', 'canopen_slave': 'EL6751-0010', 'profibus_master': 'EL6731', 'profibus_slave': 'EL6731-0010', 'devicenet_master': 'EL6752', 'devicenet_slave': 'EL6752-0010',
+            'profinet_controller_el6631': 'EL6631', 'profinet_controller_el6632': 'EL6632', 'profinet_device_el6631': 'EL6631-0010'}
 _BOX_FLAGS = {'name_from_pab': 0x4, 'get_stationname': 0x400, 'ip_not_to_os': 0x4000}
 
 
@@ -236,20 +258,41 @@ def catalog(file=None, access_point=None, search='', limit=100):
 
 
 @c.tool('fieldbus_add', '添加现场总线对象：CANopen、PROFINET、PROFIBUS、DeviceNet 的主站/从站接口、站点和模块，EAP 网络变量（发布/订阅）以及节点中的变量、任务过程映像中的变量（parent 写 TIRT^任务^Inputs 或 Outputs）。'
-        '全部种类见 fieldbus_catalog。EtherCAT 用 io_add。只改工程，不接触总线。', ('kind', 'name'),
+        '全部种类见 fieldbus_catalog。EtherCAT 用 io_add。主站/从站接口用 EL67xx、EL66xx 端子时，parent 写耦合器路径：会先放端子，再在 TIID 下建接口并绑定。只改工程，不接触总线。', ('kind', 'name'),
         params={'kind': c.S('种类', enum=tuple(BUS)), 'name': NAME, 'parent': PATH, 'data_type': c.S('variable：数据类型，如 INT、BOOL、ST_Data', 120),
                 'file': c.S('站点的 GSDML/GSD 文件（文件名，或 workspace/…）', LONG), 'module_ident': c.S('PROFINET 接入点的 ModuleIdentNumber，如 0x3；默认用文件中唯一或第一个接入点', 40),
                 'box_flags': c.A(c.S('选项', enum=tuple(_BOX_FLAGS)), 'PROFINET 站点选项', 3), 'dap_number': c.I('PROFINET 接入点编号', 0, 1000),
                 'position': c.I('module：模块在 GSDML 模块列表中的序号，见 fieldbus_catalog', 0, 5000), 'address': c.I('同时设置站地址/节点号', 0, 255),
                 'subtype': c.I('覆盖默认子类型', 0, 100000)}, group='automation', readonly=False)
 def add(kind, name, address=None, **kw):
+    under = (kw.get('parent') or '').strip()
+    if kind in BUS and BUS[kind][1] == 'TIID' and under and under.upper() != 'TIID':
+        # The caller named the coupler: that is where the terminal goes. The master or slave interface belongs to TIID.
+        if kind not in TERMINAL:
+            raise c.ToolError('INVALID_ARGS', f'{kind} 只能建在 TIID 下', '去掉 parent')
+        kw['parent'] = None
+    else:
+        under = ''
     p = _bus_plan(kind, name, address=address, **kw)
     eng._need_open()
+    box = None
+    if under:
+        term = TERMINAL[kind]
+        box = eng.add_box({'parent': under, 'name': f'{name} ({term})'}, term)
     r = eng._create({k: p[k] for k in ('parent', 'name', 'subtype', 'info')})
     path = r.get('path') or p['parent'] + '^' + (r.get('name') or name)
     r.update(kind=kind, description=p['label'], path=path)
     if address is not None:
         r['address'] = _set_address(path, address)
+    if box:
+        r['terminal'] = {'path': box.get('path'), 'product': box['used']['info']}
+        try:                                                # the terminal is in the project now, so there is something to bind to
+            n = BRIDGE.call('claim', {'path': path, 'index': 0}, timeout=T_EDIT)['resources']
+            if n:
+                BRIDGE.call('claim', {'path': path, 'index': n}, timeout=T_EDIT)
+                r['terminal']['bound'], p['notes'] = True, []
+        except c.ToolError as e:
+            r['terminal']['problem'] = e.error
     if p['notes']:
         r['notes'] = p['notes']
     return eng._modified(r)
@@ -427,8 +470,20 @@ CPP = {'driver': 'TcVersionedDriverWizard', 'classic': 'TwinCAT C++ Project Wiza
 CPP_MODULE = {'cyclic': 'TcModuleCyclicCallerWizard', 'class': 'TwinCAT Class Wizard'}
 
 
+def _wizard(parent, name, info, subtypes):
+    if any((k.get('name') or '').lower() == name.lower() for k in eng._children(parent) or []):
+        raise c.ToolError('OBJECT_EXISTS', '已经有这个 C++ 对象：' + parent + '^' + name)
+    try:
+        return BRIDGE.call('cpp_create', {'parent': parent, 'name': name, 'tries': [{'subtype': s, 'info': i} for i in cppenv.tries(info) for s in subtypes]}, timeout=300)
+    except c.ToolError as e:
+        if e.code == 'CPP_WIZARD_FAILED':
+            e.hint = '方案文件夹里可能留下了同名的空文件夹，先用 file_manage 移走再试；0x80070057 多半是 XAE 不支持 C++ 或缺少模板，看 cpp'
+            e.extra['cpp'] = cppenv.look(True)
+        raise
+
+
 @c.tool('cpp_project', 'TwinCAT C++ 工程：create 新建；add_module 添加模块类；open 加入工作区中已有的 .vcxproj/.tczip；codegen 运行 TMC 代码生成器；build 只编译这一个工程。'
-        '需要 XAE 装有 Visual Studio C++ 组件。含自定义编译命令的工程不会编译。不发布、不下载。', ('action',),
+        '需要装有 C++ 组件的 Visual Studio 版 XAE，单独的 TcXaeShell 不行；缺什么会先说明，也可用 twincat_environment 查看。含自定义编译命令的工程不会编译。不发布、不下载。', ('action',),
         params={'action': c.S('操作', enum=('create', 'add_module', 'open', 'codegen', 'build')), 'name': c.S('create/add_module：名称', 40, pattern=r'[A-Za-z][A-Za-z0-9_]*'),
                 'project': c.S('C++ 工程名（add_module、codegen、build）', 80), 'template': c.S('create：driver（默认，带版本）或 classic；add_module：cyclic（默认，周期调用）或 class；也可写向导全名', 120),
                 'file': c.S('open：workspace/… 中的 .vcxproj 或 .tczip', LONG), 'config': c.S('build：Release（默认）或 Debug', enum=('Release', 'Debug')),
@@ -443,13 +498,15 @@ def cpp(action, name=None, project=None, template=None, file=None, config='Relea
         _, p, rel = fs.resolve(file.replace('\\', '/'), kinds={'.vcxproj', '.tczip'})
         if not rel.startswith('workspace/'):
             raise c.ToolError('READ_ONLY', 'open 只接受 workspace/ 中的文件', '先用 project_checkout 建立工作副本')
+    if action != 'open':
+        cppenv.need()
     eng._need_open()
     if action != 'build':
         eng._keep()
     if action == 'create':
-        return eng._modified(BRIDGE.call('cpp_create', {'parent': 'TIXC', 'name': name, 'subtype': 0, 'info': CPP.get(template or 'driver', template)}, timeout=300))
+        return eng._modified(_wizard('TIXC', name, CPP.get(template or 'driver', template), (0,)))
     if action == 'add_module':
-        r = BRIDGE.call('cpp_create', {'parent': 'TIXC^' + project, 'name': name, 'subtype': 0, 'info': CPP_MODULE.get(template or 'cyclic', template)}, timeout=300)
+        r = _wizard('TIXC^' + project, name, CPP_MODULE.get(template or 'cyclic', template), (1, 0))      # the manual has 1 in C# and 0 in PowerShell
         r['next'] = f'cpp_project(action="codegen", project="{project}")，再 build；之后 tc_module(action="add") 添加实例'
         return eng._modified(r)
     if action == 'open':

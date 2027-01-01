@@ -1,7 +1,7 @@
 """Compile, repair and re-test in one call, plus the offline scan-by-scan test (MOCK)."""
 import difflib, hashlib, json, time, uuid
 import common as c
-from lib import ads, autofix, diag, fs, history, lint, plcproj, stexec, stsim, xae_bridge
+from lib import ads, autofix, diag, fs, history, lint, plcproj, quickfix, stexec, stsim, tcobj, xae_bridge
 from tools import automation, workspace
 from tools.projects import find_plcproj
 
@@ -62,6 +62,28 @@ def last_good(project, cp):
     return None, '无', rec.get('baseline')
 
 
+# ------------------------------------------------------------------ before the first compile
+def common_fixes(project):
+    """Mistakes that need no compile to be found and have one repair, in all files at once. Returns [{rule, file, count, reason}]."""
+    from tools import visu as pages
+    rows = [{'rule': 'visu_title', 'file': f, 'count': len(t), 'reason': '说明文字从输入框的对话框标题移到控件的 tooltip，标题留空：' + '、'.join(t[:4]) + (' 等' if len(t) > 4 else '')}
+            for f, t in pages.titles_to_tooltips(project).items()]
+    _, pp, texts = autofix.load(project)
+    texts = [(f, t) for f, t in texts.items() if f != pp]
+    for i, (f, t) in enumerate(texts):
+        new, found = quickfix.source(t)
+        if found:
+            fs.save(f, new, fs.load(f, meta=True)[2])
+            texts[i] = (f, new)
+            rows.append({'rule': 'full_width', 'file': f, 'count': len(found), 'reason': '代码里的' + '、'.join(sorted({w for _, w in found})) + ' 改成半角（注释和字符串不动），行 ' + '、'.join(str(n) for n in sorted({n for n, _ in found})[:10])})
+    for f, new in quickfix.fresh_ids(texts, tcobj.guid).items():
+        fs.save(f, new, fs.load(f, meta=True)[2])
+        rows.append({'rule': 'same_id', 'file': f, 'count': 1, 'reason': '对象编号和另一个文件相同（在 XAE 之外复制的文件），换了新编号'})
+    if rows:
+        workspace.touched()
+    return rows
+
+
 # ------------------------------------------------------------------ one compile
 def _compile(cp, engine, transient):
     """Compile once. Returns {verdict, verdict_reason, items, evidence, seconds}."""
@@ -76,11 +98,11 @@ def _compile(cp, engine, transient):
     sln = cp.solution()
     for attempt in range(3):
         try:
-            automation.ensure_started(want=str(fs.resolve(sln)[1]))
-            op = automation.ensure_open(sln)
-            r = automation.do_build()
-            r['load_mode'] = op['load_mode']
-            return r
+            def run():
+                automation.ensure_started(want=str(fs.resolve(sln)[1]))
+                op = automation.ensure_open(sln)
+                return dict(automation.do_build(), load_mode=op['load_mode'])
+            return automation.surviving(run)
         except c.ToolError as e:
             # Compiling again changes nothing on any device, so a lost answer may be asked for again, but only
             # after reattaching to the same XAE; a busy XAE gets two more chances and is never clicked away.
@@ -102,7 +124,7 @@ def _errors(r):
     return out
 
 
-@c.tool('plc_autofix', '编译并自动纠错：先保存基线，真实编译，只对“唯一确定”的错误做最小修改（拼写、缺前缀、缺分号、恢复被删的声明/类型、无损转换），再编译和复测；同一错误最多 3 轮。意图不唯一、会丢失数据或逻辑测试不通过时停止并列出选项。返回差异、每轮原始错误和报告。只改工作副本。',
+@c.tool('plc_autofix', '编译并自动纠错：先保存基线，一次改好不用编译就能确定的通病（画面“无效的表达式配置”：写在对话框标题里的说明移到 tooltip；代码里的全角标点；重复的对象编号），再真实编译，只对“唯一确定”的错误做最小修改（拼写、缺前缀、缺分号、恢复被删的声明/类型、无损转换），再编译和复测；同一错误最多 3 轮。意图不唯一、会丢失数据或逻辑测试不通过时停止并列出选项。返回差异、每轮原始错误和报告。只改工作副本。',
         ('project',), params={'project': c.S('projects 或 workspace 中的 .sln/.plcproj'),
                               'test': c.S('st_test 的测试文件；编译通过后运行。测试文件会被冻结，绝不修改'),
                               'max_rounds': c.I('最多几轮修改，默认 3', 1, 3), 'budget_s': c.I('总时间上限（秒），默认 600', 10, 3600),
@@ -127,9 +149,12 @@ def autofix_tool(project, test=None, max_rounds=3, budget_s=600, engine='xae', a
     if test:
         frozen = load_test(test)[1]
     good, good_from, baseline = last_good(cp.project, cp)
+    common = common_fixes(cp.project)
+    if common:
+        model, pp, _ = autofix.load(cp.project)
     rid = time.strftime('%Y%m%d_%H%M%S_') + uuid.uuid4().hex[:4]
     rounds, transient, tried = [], [], {}
-    mine = dict(start)               # what this run believes is on disk
+    mine = autofix.load(cp.project)[2] if common else dict(start)               # what this run believes is on disk
     status, why, stops = 'STOPPED', '', []
     tests = None
     n = 0
@@ -145,7 +170,7 @@ def autofix_tool(project, test=None, max_rounds=3, budget_s=600, engine='xae', a
                'load_mode': r.get('load_mode'), 'errors': errs, 'fixes': []}
         rounds.append(rec)
         if r['verdict'] == 'SUCCESS':
-            status, why = 'FIXED' if n else 'CLEAN', r['verdict_reason']
+            status, why = 'FIXED' if n or common else 'CLEAN', r['verdict_reason']
             break
         if r['verdict'] != 'FAILED':
             status, why = r['verdict'], r['verdict_reason']
@@ -217,10 +242,10 @@ def autofix_tool(project, test=None, max_rounds=3, budget_s=600, engine='xae', a
     final = autofix.load(cp.project)[2]
     diff = ''.join(''.join(difflib.unified_diff(start.get(f, '').replace('\r\n', '\n').splitlines(True), final[f].replace('\r\n', '\n').splitlines(True), 'before/' + f, 'after/' + f))
                    for f in final if start.get(f) != final[f])
-    out = {'id': rid, 'status': status, 'reason': why, 'workspace': cp.root, 'project': cp.project, 'rounds': rounds,
+    out = {'id': rid, 'status': status, 'reason': why, 'workspace': cp.root, 'project': cp.project, **({'common_fixes': common} if common else {}), 'rounds': rounds,
            'evidence': rounds[-1]['evidence'] if rounds else 'NOT_RUN', 'baseline': baseline or 'NOT_RUN（未修改的副本没有单独编译过）', 'last_good': good_from,
            'transient': transient, 'stopped_on': stops, 'tests': tests, 'test_file_sha256': frozen, 'seconds': round(time.monotonic() - t0, 1),
-           'changed_files': [f for f in final if start.get(f) != final[f]]}
+           'changed_files': sorted({f for f in final if start.get(f) != final[f]} | {r['file'] for r in common})}
     out['report'] = _report(rid, out, diff)
     out['diff'] = diff[:8000]
     return out
@@ -249,6 +274,8 @@ def _report(rid, r, diff):
     (d / 'changes.diff').write_text(diff, encoding='utf-8')
     L = ['# 自动编译纠错报告 ' + rid, '', f'- 工程：{r["project"]}', f'- 结论：**{r["status"]}**，{r["reason"]}', f'- 证据类型：{r["evidence"]}' +
          ('（离线检查器/模拟，不是 TwinCAT 编译）' if r['evidence'] == 'MOCK' else ''), f'- 用时：{r["seconds"]} 秒', f'- 对照基准：{r["last_good"]}', '']
+    if r.get('common_fixes'):
+        L += ['## 编译前一次改好', ''] + [f'- {x["file"]}：{x["count"]} 处，{x["reason"]}' for x in r['common_fixes']] + ['']
     for x in r['rounds']:
         L += [f'## 第 {x["round"]} 次编译：{x["verdict"]}', '', x['reason'], '']
         L += [f'- 原始错误：`{e["text"]}`（{e["file"]} 第 {e["line"]} 行）' for e in x['errors']]
@@ -358,17 +385,19 @@ def _enum(model, t, v):
 def coverage(model, sim, only=None):
     """Which statements ran: per object the share and the lines that never ran. `only`: one object and its members."""
     rows, missed, all_, ran = [], [], 0, 0
-    seen = {label.split('.')[0].upper() for label, _ in sim.lines}
+    seen = {k[0].split('.')[0].upper() for k in sim.lines}
     for u in model.units.values():
         if u.skip or not u.code or (u.obj.upper() != only.upper() if only else u.obj.upper() not in seen):
             continue
-        want = {s[1] for s in lint.statements(u.code)}
-        got = {line for (label, line) in sim.lines if label == u.label} & want
-        all_, ran = all_ + len(want), ran + len(got)
-        rows.append({'object': u.label, 'percent': round(100 * len(got) / len(want))})
-        if want - got:
-            missed.append({'object': u.label, 'lines': sorted(want - got)[:60]})
-    return {'percent': round(100 * ran / all_) if all_ else None, 'objects': rows[:60], 'missed': missed[:60]}
+        want = [s for s in lint.statements(u.code) if s[0] not in ('label', 'empty')]        # every level: also what stands in CASE, IF and loops
+        got = sum(1 for s in want if sim.lines.get((u.label, s[1], id(s))))
+        if not want:
+            continue
+        all_, ran = all_ + len(want), ran + got
+        rows.append({'object': u.label, 'percent': int(100 * got / len(want)), 'statements': len(want), 'executed': got})        # rounded down: 100 means all
+        if got < len(want):
+            missed.append({'object': u.label, 'lines': sorted({s[1] for s in want if not sim.lines.get((u.label, s[1], id(s)))})[:60]})
+    return {'percent': int(100 * ran / all_) if all_ else None, 'statements': all_, 'executed': ran, 'objects': rows[:60], 'missed': missed[:60]}
 
 
 def run_tests(project, test, cover=False, spec=None, trace=None):
@@ -438,6 +467,8 @@ def run_tests(project, test, cover=False, spec=None, trace=None):
     out['summary'] = {k: res.count(k) for k in ('PASS', 'FAIL', 'NOT_RUN') if res.count(k)}
     if cover and sim is not None:
         out['coverage'] = coverage(model, sim)
+        if any('运行错误' in f or '无法模拟' in f for x in out['cases'] for f in x.get('failures') or ()):
+            out['coverage']['note'] = '有用例中途停下，停下之后的步骤没有运行，覆盖率不代表测试完整'
     return out
 
 

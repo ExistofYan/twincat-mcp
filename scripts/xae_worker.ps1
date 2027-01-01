@@ -12,6 +12,7 @@ $MARK = '@@TCX@@'
 $script:filterError = $null
 # Offline engineering mode is the default. Only an explicit 0 from the server turns it off.
 $script:offline = ($env:TCMCP_OFFLINE -ne '0')
+$script:runSession = ($env:TCMCP_RUN -eq '1')      # a person opened the run commands for this session (start_control.bat)
 $script:cache = $env:TCMCP_CACHE
 # Silent mode (no message boxes) only while one of our operations runs: own = only in an XAE this service started, all, off.
 $script:silentPolicy = $env:TCMCP_SILENT
@@ -315,19 +316,26 @@ function Test-XaeGone {
     catch { return $false }
 }
 
+$script:statusUntil = $null
+function Test-Late { return ($script:statusUntil -and (Get-Date) -ge $script:statusUntil) }
 function Get-Status {
+    # Each question to a busy XAE is repeated until the retry limit; a dozen of them would add up to minutes. The first one that is
+    # not answered, or the end of the time allowed, ends the round: incomplete says so, and what was known stays known.
     $h = @{ worker_pid = $PID; started = [bool]$script:dte; owned = $script:owned; progid = $script:progid; pid = $script:xaePid; offline = $script:offline;
             message_filter = (-not $script:filterError) }
     if ($script:filterError) { $h.message_filter_error = $script:filterError }
     if ($script:dte) {
-        try { $h.xae_version = [string]$script:dte.Version } catch { }
+        try { $h.xae_version = [string]$script:dte.Version } catch { if ($script:statusUntil) { $h.incomplete = $true; return $h } }
+        if (Test-Late) { $h.incomplete = $true; return $h }
         try { $h.solution_open = [bool]$script:dte.Solution.IsOpen; $h.solution = [string]$script:dte.Solution.FullName } catch { }
-        if ($script:sm) { try { $null = $script:sm.GetTargetNetId() } catch { $script:sm = $null } }      # its project was unloaded or loaded again
+        if (Test-Late) { $h.incomplete = $true; return $h }
+        if ($script:sm) { try { $null = $script:sm.GetTargetNetId() } catch { if (Test-Late) { $h.incomplete = $true; return $h }; $script:sm = $null } }      # its project was unloaded or loaded again
         if (-not $script:sm) { Find-SysManager }
         if ($h.solution_open) { $h.project_loaded = [bool]$script:sm }
         if ($script:sm) {
             try { $h.target = [string]$script:sm.GetTargetNetId() } catch { }
             try { $h.twincat_started = [bool]$script:sm.IsTwinCATStarted() } catch { }
+            if (Test-Late) { $h.incomplete = $true; return $h }
             $h.plcs = Get-Plcs
         }
     }
@@ -350,6 +358,24 @@ namespace TcMcp { public static class VsTool {
       try { f = e.FileName; } catch { } try { n = e.Line.ToString(); } catch { } try { p = e.Project; } catch { }
       r.Add(new string[] { ((int)e.ErrorLevel).ToString(), e.Description, f, n, p });
     } return r.ToArray(); }
+  static string clearName = null; static bool searched = false;
+  // The command that XAE's own "Clear" button runs. Its name is translated with the language of XAE: a known name first, then a search.
+  public static string ClearErrors(object o) {
+    DTE2 d = D(o); string[] known = clearName != null ? new string[] { clearName } :
+      new string[] { "OtherContextMenus.ErrorList.Clear", "OtherContextMenus.ErrorList.清除", "OtherContextMenus.ErrorList.清空", "OtherContextMenus.ErrorList.Löschen" };
+    foreach (string n in known) { try { d.ExecuteCommand(n, ""); clearName = n; return n; } catch { } }
+    if (clearName != null || searched) return "";
+    searched = true;                 // going through all commands takes seconds: once is enough
+    System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
+    foreach (Command c in d.Commands) {
+      if (w.ElapsedMilliseconds > 10000) break;
+      string n = ""; try { n = c.Name; } catch { }
+      if (n == null || !n.StartsWith("OtherContextMenus.ErrorList.", StringComparison.OrdinalIgnoreCase)) continue;
+      string e = n.Substring(28).ToLowerInvariant();
+      if (e != "clear" && e != "清除" && e != "清空" && e != "löschen" && e != "effacer" && e != "borrar" && e != "cancella" && e != "クリア" && e != "지우기" && e != "清除所有") continue;
+      try { d.ExecuteCommand(n, ""); clearName = n; return n; } catch { }
+    }
+    return ""; }
   public static void Clear(object o, string guid) {
     foreach (OutputWindowPane p in D(o).ToolWindows.OutputWindow.OutputWindowPanes) { if (string.Equals(p.Guid, guid, StringComparison.OrdinalIgnoreCase)) p.Clear(); } }
   public static string[][] Panes(object o) {
@@ -452,6 +478,22 @@ function Get-Errors([int]$max, [string]$level = '', [string]$text = '') {
     return $h
 }
 
+function Clear-ErrorList {
+    # Messages of an earlier activation or build stay in the list for ever. Emptying it changes nothing in the project.
+    # What is left is read back: right after a project was opened, XAE 3.1.4024 can refuse the command.
+    $was = Get-Errors 50 'error'
+    $h = @{ before = $was.counts; errors = $was.items; command = ''; left = $was.counts; cleared = $false }
+    if (-not $was.list_readable) { $h.problem = '读不到错误列表：' + [string]$was.list_problem; return $h }
+    if (-not $was.total) { $h.cleared = $true; return $h }
+    if (Use-Vs) { try { $h.command = [string][TcMcp.VsTool]::ClearErrors($script:dte) } catch { $h.problem = $_.Exception.Message } }
+    else { foreach ($n in 'OtherContextMenus.ErrorList.Clear', 'OtherContextMenus.ErrorList.清除') { try { $script:dte.ExecuteCommand($n); $h.command = $n; break } catch { $h.problem = $_.Exception.Message } } }
+    $now = Get-Errors 1
+    $h.left = $now.counts
+    $h.cleared = ($now.counts.error -eq 0)
+    if ($h.command) { $h.Remove('problem') } elseif (-not $h.problem) { $h.problem = 'XAE 没有提供清空错误列表的命令' }
+    return $h
+}
+
 # ------------------------------------------------------------------ instances, documents, build output
 function Get-Unsaved($dte) {
     $list = New-Object System.Collections.ArrayList
@@ -550,9 +592,9 @@ function Add-Output($r, $before) {
             $o = Get-NewOutput $before
             if ($o.text -match '(?m)^={5,}[^=\r\n]*\d[^=\r\n]*={5,}\s*$') { break }
             if ($o.text.Length -gt 0 -and $o.text.Length -eq $n) { $calm++ } else { $calm = 0 }
-            if ($calm -ge 10 -or $o.panes.Count -eq 0 -or (Get-Date) -ge $end) { break }
+            if ($calm -ge 40 -or $o.panes.Count -eq 0 -or (Get-Date) -ge $end) { break }
             $n = $o.text.Length
-            Start-Sleep -Milliseconds 200
+            Start-Sleep -Milliseconds 50
         }
         $t = $o.text
         if ($t.Length -gt 200000) { $t = $t.Substring($t.Length - 200000) }
@@ -579,6 +621,15 @@ function Get-Autoload {
 function Same-Path([string]$a, [string]$b) {
     if (-not $a -or -not $b) { return $false }
     try { return [string]::Equals([IO.Path]::GetFullPath($a), [IO.Path]::GetFullPath($b), [StringComparison]::OrdinalIgnoreCase) } catch { return $false }
+}
+
+# True when the file lies in one of these folders.
+function Test-Within([string]$file, $roots) {
+    foreach ($r in @($roots)) {
+        $d = ([string]$r).TrimEnd('\', '/')
+        if ($d -and $file.Replace('/', '\').StartsWith($d.Replace('/', '\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
 }
 
 function Norm-Text([string]$t) { return $t.Replace("`r`n", "`n").TrimEnd() }
@@ -771,11 +822,17 @@ function Get-SysMessages {
     if ($t.Length -gt 4000) { $t = $t.Substring(0, 4000) }
     return $t
 }
-function Do-Boot($item) {
-    if (Use-Helper 'HBoot' 'public static void Run(object it) { ITcPlcProject p = (ITcPlcProject)it; p.BootProjectAutostart = true; p.GenerateBootProject(true); }') {
-        [TcMcp.HBoot]::Run($item)
-    } else { $item.BootProjectAutostart = $true; $item.GenerateBootProject($true) }
+function Do-Boot($item, [bool]$autostart = $true) {
+    if (Use-Helper 'HBoot' 'public static void Run(object it, bool auto) { ITcPlcProject p = (ITcPlcProject)it; p.BootProjectAutostart = auto; p.GenerateBootProject(true); }') {
+        [TcMcp.HBoot]::Run($item, $autostart)
+    } else { $item.BootProjectAutostart = $autostart; $item.GenerateBootProject($true) }
 }
+function Send-PlcCommand($item, [string[]]$names) {
+    $x = ''
+    foreach ($n in $names) { $x += '<' + $n + '>true</' + $n + '>' }
+    $null = $item.ConsumeXml('<TreeItem><IECProjectDef><OnlineSettings><Commands>' + $x + '</Commands></OnlineSettings></IECProjectDef></TreeItem>')
+}
+$PLC_COMMANDS = @{ start = 'StartCmd'; stop = 'StopCmd'; reset_cold = 'ResetColdCmd'; reset_origin = 'ResetOriginCmd' }
 function Do-PlcOpenExport($item, [string]$file, [string]$sel) {
     if (Use-Helper 'HExport' 'public static void Run(object it, string f, string s) { ((ITcPlcIECProject)it).PlcOpenExport(f, s); }') {
         [TcMcp.HExport]::Run($item, $file, $sel)
@@ -789,7 +846,7 @@ function Do-PlcOpenImport($item, [string]$file, [int]$options, [string]$sel, [bo
 }
 
 # ------------------------------------------------------------------ silent mode, failure details (3.2)
-$SILENT_OPS = @('open', 'save', 'sync_text', 'build', 'new_project', 'create', 'delete', 'rename', 'consume', 'link', 'unlink', 'mapping_import', 'mapping_clear', 'plcopen_export',
+$SILENT_OPS = @('open', 'save', 'sync_text', 'build', 'new_project', 'create', 'delete', 'rename', 'consume', 'link', 'link_many', 'unlink', 'mapping_import', 'mapping_clear', 'plcopen_export',
     'plcopen_import', 'check_all', 'static_analysis', 'save_library', 'save_archive', 'export_child', 'import_child', 'task_assign', 'disable', 'variant_set', 'claim',
     'module_context', 'placeholder', 'cpp_create', 'build_project', 'platform_set', 'clean', 'own_file', 'library_install')
 function Set-Silent([bool]$on) {
@@ -815,7 +872,7 @@ function Exit-Silent([bool]$entered) {
     Set-RetryLimit 10000
     try { $null = Set-Silent $false } catch { $script:silentProblem = 'SilentMode 没有恢复：' + $_.Exception.Message }
 }
-$DETAIL_OPS = @('open', 'create', 'delete', 'rename', 'consume', 'link', 'unlink', 'mapping_import', 'mapping_clear', 'plcopen_export', 'plcopen_import', 'import_child', 'export_child',
+$DETAIL_OPS = @('open', 'create', 'delete', 'rename', 'consume', 'link', 'link_many', 'unlink', 'mapping_import', 'mapping_clear', 'plcopen_export', 'plcopen_import', 'import_child', 'export_child',
     'task_assign', 'disable', 'variant_set', 'claim', 'module_context', 'placeholder', 'cpp_create', 'platform_set', 'own_file', 'library_install')
 function Get-FailureDetail([string]$op) {
     $h = @{}
@@ -927,6 +984,48 @@ function Do-Claim($item, [int]$index) {
     else { $item.ClaimResources($index) }
 }
 function Get-Modules {
+    # The collection is enumerated through its own interface. Asking it through IEnumerable alone ends in DISP_E_MEMBERNOTFOUND on some versions.
+    $row = '.ModuleInstanceName + "\n" + m.ModuleTypeName + "\n" + m.ClassID.ToString("B").ToUpper() + "\n" + m.oid + "\n" + m.ParentOID); } return l.ToArray(); }'
+    $head = 'public static string[] Run(object sm) { System.Collections.Generic.List<string> l = new System.Collections.Generic.List<string>(); foreach ('
+    $problem = ''
+    foreach ($way in @(@('HModulesA', 'ITcModuleInstance2 m in (ITcModuleManager2)((ITcSysManager4)sm).GetModuleManager()'), @('HModulesB', 'ITcModuleInstance2 m in (ITcModuleManager)((ITcSysManager4)sm).GetModuleManager()'))) {
+        if (-not (Use-Helper $way[0] ($head + $way[1] + ') { l.Add(m' + $row))) { continue }
+        try {
+            $list = New-Object System.Collections.ArrayList
+            foreach ($r in ([type]('TcMcp.' + $way[0]))::Run($script:sm)) {
+                $x = ([string]$r).Split([char]10)
+                [void]$list.Add(@{ name = $x[0]; type = $x[1]; class_id = $x[2]; object_id = [long]$x[3]; parent_object_id = [long]$x[4] })
+            }
+            return ,$list.ToArray()
+        } catch { $problem = $_.Exception.Message }
+    }
+    try { return ,(Get-ModulesPlain) } catch { if (-not $problem) { $problem = $_.Exception.Message } }
+    return ,(Get-ModulesTree $problem)
+}
+function Get-ModulesTree([string]$problem) {
+    # Last way: the nodes of the tree and their XML.
+    $list = New-Object System.Collections.ArrayList
+    foreach ($root in 'TIRC^TcCOM Objects', 'TIXC') {
+        try { $it = $script:sm.LookupTreeItem($root) } catch { continue }
+        $nodes = New-Object System.Collections.ArrayList
+        for ($i = 1; $i -le [int]$it.ChildCount; $i++) {
+            $k = $it.Child($i)
+            if ($root -eq 'TIXC') { for ($j = 1; $j -le [int]$k.ChildCount; $j++) { [void]$nodes.Add($k.Child($j)) } } else { [void]$nodes.Add($k) }
+        }
+        foreach ($n in $nodes) {
+            $x = ''
+            try { $x = [string]$n.ProduceXml($false) } catch { }
+            $h = @{ name = [string]$n.Name; type = ''; class_id = ''; object_id = [long]0; parent_object_id = [long]0; path = [string]$n.PathName }
+            if ($x -match '(?s)ClassI[dD]="?>?\s*(\{[0-9A-Fa-f\-]{36}\})') { $h.class_id = $Matches[1].ToUpper() }
+            if ($x -match '<ObjectId>\s*(?:#x|0x)?([0-9A-Fa-f]{1,8})\s*</ObjectId>') { $h.object_id = [Convert]::ToInt64($Matches[1], 16) }
+            elseif ($x -match '\bO(?:TC|bject)?[iI][dD]="(?:#x|0x)([0-9A-Fa-f]{1,8})"') { $h.object_id = [Convert]::ToInt64($Matches[1], 16) }
+            if ($h.class_id -or $h.object_id) { [void]$list.Add($h) }
+        }
+    }
+    if (-not $list.Count -and $problem) { Fail 'UNSUPPORTED' ('XAE 的模块列表读不出来：' + $problem) '用 xae_tree(path="TIRC^TcCOM Objects") 和 xae_tree(path="TIXC", depth=2) 查看' }
+    return ,$list.ToArray()
+}
+function Get-ModulesPlain {
     $code = 'public static string[] Run(object sm) { System.Collections.Generic.List<string> l = new System.Collections.Generic.List<string>(); ' +
             'foreach (object o in (System.Collections.IEnumerable)((ITcSysManager4)sm).GetModuleManager()) { ITcModuleInstance2 m = o as ITcModuleInstance2; if (m == null) continue; ' +
             'l.Add(m.ModuleInstanceName + "\n" + m.ModuleTypeName + "\n" + m.ClassID.ToString("B").ToUpper() + "\n" + m.oid + "\n" + m.ParentOID); } return l.ToArray(); }'
@@ -1005,13 +1104,20 @@ function Get-LocalNetId {
     return ''
 }
 
+# 127.0.0.1.1.1 is what a project says when its target is <Local>: always this PC.
+function Test-LocalTarget([string]$t) { return ($t -and ($t -eq '127.0.0.1.1.1' -or $t -eq (Get-LocalNetId))) }
+
 # The server refuses these first. The worker checks again, so no other caller can get past it.
-$RUNTIME_OPS = @('activate', 'login', 'logout')
-$RUNTIME_XML = '(?i)<\s*(ScanBoxes|ScanDevices|BroadcastSearch|Search|LoginCmd|StartCmd|StopCmd|ResetColdCmd|ResetOriginCmd|LogoutCmd|DownloadCmd)\b'
+$RUNTIME_OPS = @('activate', 'login', 'logout', 'plc_command')
+$SCAN_XML = '(?i)<\s*(ScanBoxes|ScanDevices|ReloadDevices|LoadPdoInfoFromDevice|LoadOnlineDictionary)\b'
+$RUNTIME_XML = '(?i)<\s*(BroadcastSearch|Search|LoginCmd|StartCmd|StopCmd|ResetColdCmd|ResetOriginCmd|LogoutCmd|DownloadCmd)\b'
 function Assert-NotSafety([string]$op, $a) {
     # TwinSAFE is read only, in every mode: safety logic belongs to the safety engineer and TwinCAT's safety editor.
-    if (@('create', 'delete', 'rename', 'consume', 'link', 'unlink', 'import_child', 'disable', 'claim', 'module_context', 'mapping_import', 'own_file') -notcontains $op) { return }
+    if (@('create', 'delete', 'rename', 'consume', 'link', 'link_many', 'unlink', 'import_child', 'disable', 'claim', 'module_context', 'mapping_import', 'own_file') -notcontains $op) { return }
     if ($op -eq 'mapping_import' -and [string]$a.xml -match '(?i)\bName\s*=\s*["'']\s*TISC\s*(\^|["''])') { Fail 'SAFETY_READ_ONLY' '映射中含 TwinSAFE 链接，没有导入' '安全链接由有资质的工程师在 XAE 中修改；先从文件中去掉这些链接' }
+    foreach ($r in $(if ($op -eq 'link_many') { @($a.rows) } else { @() })) {
+        foreach ($k in 'a', 'b') { if ([string]$r.$k -match '(?i)^\s*TISC\s*(\^|$)') { Fail 'SAFETY_READ_ONLY' ('TwinSAFE 节点只读：' + $r.$k) '安全功能由有资质的工程师在 XAE 的安全编辑器中修改' } }
+    }
     foreach ($k in 'path', 'parent', 'a', 'b') {
         if ([string]$a.$k -match '(?i)^\s*TISC\s*(\^|$)') { Fail 'SAFETY_READ_ONLY' ('TwinSAFE 节点只读：' + $a.$k) '安全功能由有资质的工程师在 XAE 的安全编辑器中修改' }
     }
@@ -1019,12 +1125,19 @@ function Assert-NotSafety([string]$op, $a) {
 
 function Assert-Offline([string]$op, $a) {
     if (-not $script:offline) { return }
-    if (($RUNTIME_OPS -contains $op) -or ($op -eq 'consume' -and [string]$a.xml -match $RUNTIME_XML)) {
+    # Reading the XML of TIID makes TwinCAT look for devices.
+    $scan = ($op -eq 'xml' -and ([string]$a.path).Trim() -eq 'TIID') -or ($op -eq 'consume' -and [string]$a.xml -match $SCAN_XML -and [string]$a.xml -notmatch $RUNTIME_XML)
+    if ($script:runSession -and ($scan -or $RUNTIME_OPS -contains $op)) {
+        # start_control works on this PC only
+        if ($script:sm -and -not (Test-LocalTarget ([string]$script:sm.GetTargetNetId()))) { Fail 'TARGET_NOT_ALLOWED' ('只控制本机 TwinCAT：工程的目标是 ' + [string]$script:sm.GetTargetNetId() + '，本机是 ' + $(if (Get-LocalNetId) { Get-LocalNetId } else { '（注册表里没有读到）' })) '用 xae_set_target(netid="local")' }
+        return
+    }
+    if ($scan -or ($RUNTIME_OPS -contains $op) -or ($op -eq 'consume' -and [string]$a.xml -match $RUNTIME_XML)) {
         Fail 'OFFLINE_MODE' ('离线工程助手模式：不执行 ' + $op) '把变更差异和检查清单交给现场工程师'
     }
 }
 
-$LONG_OPS = @('open', 'build', 'new_project', 'check_all', 'static_analysis', 'save_library', 'save_archive', 'activate', 'login', 'build_project', 'cpp_create', 'clean', 'library_install')
+$LONG_OPS = @('open', 'build', 'new_project', 'check_all', 'static_analysis', 'save_library', 'save_archive', 'activate', 'login', 'plc_command', 'build_project', 'cpp_create', 'clean', 'library_install')
 
 function Invoke-Op([string]$op, $a) {
     Assert-NotSafety $op $a
@@ -1033,8 +1146,12 @@ function Invoke-Op([string]$op, $a) {
     switch ($op) {
         'ping' { return @{ pong = $true; worker_pid = $PID } }
         'status' {
-            $h = Get-Status
-            if ($a.detail) {
+            $ms = 45000
+            if ($a.budget) { $ms = [int]$a.budget; Set-RetryLimit ([Math]::Min(1500, $ms)) }
+            $script:statusUntil = (Get-Date).AddMilliseconds($ms)
+            try { $h = Get-Status } finally { $script:statusUntil = $null }
+            if ($h.incomplete -and -not $a.budget) { Fail 'XAE_BUSY' 'XAE 没有应答：正在加载、编译，或有对话框在等人' '用 xae_status 看窗口状态，用 xae_dialog 看对话框；稍后再试' }
+            if ($a.detail -and -not $h.incomplete) {
                 $h.silent_mode = @{ policy = $script:silentPolicy; problem = $script:silentProblem }
                 if ($script:sm) { try { $h.target_platform = Get-Platform } catch { $h.target_platform_problem = $_.Exception.Message } }
                 if ($script:dte) { $h.focus = Get-Focus }
@@ -1115,6 +1232,16 @@ function Invoke-Op([string]$op, $a) {
             $script:dte.MainWindow.Visible = $true
             return @{ window_visible = [bool]$script:dte.MainWindow.Visible }
         }
+        'save_docs' {
+            # Saves the named documents, each by itself. Says which are still unsaved afterwards.
+            Need-Dte
+            $bad = @()
+            foreach ($d in @($script:dte.Documents)) {
+                if ($d.Saved) { continue }
+                foreach ($f in $a.files) { if (Same-Path ([string]$d.FullName) ([string]$f)) { try { $null = $d.Save() } catch { $bad += ([string]$d.FullName + '：' + $_.Exception.Message) }; break } }
+            }
+            return @{ unsaved = (Get-Unsaved $script:dte); problems = $bad }
+        }
         'open' {
             Need-Dte
             $path = [string]$a.path
@@ -1126,8 +1253,7 @@ function Invoke-Op([string]$op, $a) {
                     if (-not $script:sm) { $null = Wait-Project @() 30 }        # perhaps the user has just opened it
                     if ($script:sm) { $st = Get-Status; $st.reopened = $false; return $st }
                 }
-                $root = [string]$a.workspace_root
-                if (-not $root -or -not $cur.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
+                if (-not (Test-Within $cur $a.workspace_root)) {
                     Fail 'XAE_OTHER_PROJECT' ('这个 XAE 正打开工作区以外的工程，不会关闭它：' + $cur) '在另一个 XAE 中操作，或由用户自己关闭该工程'
                 }
                 $un = Get-Unsaved $script:dte
@@ -1138,7 +1264,7 @@ function Invoke-Op([string]$op, $a) {
             Send-Progress '等待 XAE 关闭旧方案'
             # Files were changed on disk: XAE may be reloading them by itself. Opening in the middle of that breaks its project system.
             $until = (Get-Date).AddSeconds(10)
-            while ((Get-Date) -lt $until) { $open = $true; try { $open = [bool]$script:dte.Solution.IsOpen } catch { }; if (-not $open) { break }; Start-Sleep -Milliseconds 200 }
+            while ((Get-Date) -lt $until) { $open = $true; try { $open = [bool]$script:dte.Solution.IsOpen } catch { }; if (-not $open) { break }; Start-Sleep -Milliseconds 50 }
             Start-Sleep -Milliseconds $script:SETTLE_MS
             $was = @()
             try { $was = Get-Panes } catch { }
@@ -1205,6 +1331,8 @@ function Invoke-Op([string]$op, $a) {
             $sb = $script:dte.Solution.SolutionBuild
             # What the list still shows after cleaning is old for certain; everything else comes from this build.
             if ($a.clean) { $null = With-Quiet { $sb.Clean($true) } }
+            $wiped = $null
+            try { $x = Clear-ErrorList; if ($x.before.error) { $wiped = $x } } catch { }
             $before = $null
             try { $before = (Get-Errors 200) } catch { }
             $was = Start-Output
@@ -1219,6 +1347,7 @@ function Invoke-Op([string]$op, $a) {
             $r.failed_projects = [int]$sb.LastBuildInfo
             $r.build_state = [int]$sb.BuildState
             if ($before) { $r.before = $before }
+            if ($wiped) { $r.old_errors = @{ removed = [bool]$wiped.cleared; count = $wiped.before.error; items = @($wiped.errors | Select-Object -First 10); problem = [string]$wiped.problem } }
             Add-Output $r $was
             if ($r.failed_projects -and -not $r.counts.error) {
                 # The list may be filled later than the output.
@@ -1234,6 +1363,7 @@ function Invoke-Op([string]$op, $a) {
             try { $r.system_messages = Get-SysMessages } catch { $r.system_messages_problem = $_.Exception.Message }
             return $r
         }
+        'clear_errors' { Need-Dte; return (Clear-ErrorList) }
         'output' {
             Need-Dte
             $l = New-Object System.Collections.ArrayList
@@ -1280,7 +1410,7 @@ function Invoke-Op([string]$op, $a) {
         'target_get' { Need-Sm; return @{ target = [string]$script:sm.GetTargetNetId() } }
         'target_set' {
             Need-Sm
-            if ($script:offline -and [string]$a.netid -ne (Get-LocalNetId)) { Fail 'OFFLINE_MODE' '离线工程助手模式：只能把目标设为本机' '交给现场工程师处理' }
+            if ($script:offline -and -not (Test-LocalTarget ([string]$a.netid))) { Fail 'OFFLINE_MODE' '离线工程助手模式：只能把目标设为本机' '交给现场工程师处理' }
             $script:sm.SetTargetNetId([string]$a.netid)
             return @{ target = [string]$script:sm.GetTargetNetId() }
         }
@@ -1289,28 +1419,51 @@ function Invoke-Op([string]$op, $a) {
             $warn = New-Object System.Collections.ArrayList
             if ($a.boot) {
                 foreach ($plc in (Get-Plcs)) {
+                    Send-Progress ('生成引导项目 ' + $plc.name)
                     try {
-                        Do-Boot ($script:sm.LookupTreeItem($plc.path))
-                    } catch { [void]$warn.Add('引导项目 ' + $plc.name + '：' + $_.Exception.Message) }
+                        Do-Boot ($script:sm.LookupTreeItem($plc.path)) ($a.autostart -ne $false)
+                    } catch {
+                        # The person's own project was not built here: a PLC that does not compile stops everything before the activation.
+                        if ($a.strict) { Fail 'BUILD_FAILED' ('PLC ' + $plc.name + ' 没有生成引导项目，没有激活：' + $_.Exception.Message) '在 XAE 中编译，修正错误后再激活' }
+                        [void]$warn.Add('引导项目 ' + $plc.name + '：' + $_.Exception.Message)
+                    }
                 }
             }
+            Send-Progress '激活配置'
             $script:sm.ActivateConfiguration()
+            Send-Progress '重启 TwinCAT'
             $script:sm.StartRestartTwinCAT()
             return @{ activated = $true; restarted = $true; target = [string]$script:sm.GetTargetNetId(); warnings = $warn.ToArray() }
         }
         'login' {
             Need-Sm
             $it = Lookup ([string]$a.project_path)
-            $cmd = '<LoginCmd>true</LoginCmd>'
-            if ($a.start) { $cmd = $cmd + '<StartCmd>true</StartCmd>' }
-            $null = $it.ConsumeXml('<TreeItem><IECProjectDef><OnlineSettings><Commands>' + $cmd + '</Commands></OnlineSettings></IECProjectDef></TreeItem>')
+            Send-Progress '登录并下载'
+            $cmd = @('LoginCmd')
+            if ($a.start) { $cmd += 'StartCmd' }
+            Send-PlcCommand $it $cmd
             return @{ login = $true; start = [bool]$a.start; plc = [string]$a.project_path }
         }
         'logout' {
             Need-Sm
             $it = Lookup ([string]$a.project_path)
-            $null = $it.ConsumeXml('<TreeItem><IECProjectDef><OnlineSettings><Commands><LogoutCmd>true</LogoutCmd></Commands></OnlineSettings></IECProjectDef></TreeItem>')
+            Send-PlcCommand $it @('LogoutCmd')
             return @{ logout = $true; plc = [string]$a.project_path }
+        }
+        'plc_command' {
+            Need-Sm
+            $what = [string]$a.command
+            if ($what -eq 'boot_project') {
+                Do-Boot (Lookup ([string]$a.path)) $true
+                return @{ command = $what; plc = [string]$a.path }
+            }
+            if (-not $PLC_COMMANDS.ContainsKey($what)) { Fail 'INVALID_ARGS' ('没有这个 PLC 命令：' + $what) '' }
+            $it = Lookup ([string]$a.project_path)
+            # These commands act on the logged-in application.
+            $first = -not (Get-LoggedIn ([string]$a.project_path))
+            if ($first) { Send-PlcCommand $it @('LoginCmd') }
+            Send-PlcCommand $it @($PLC_COMMANDS[$what])
+            return @{ command = $what; plc = [string]$a.project_path; logged_in_first = $first }
         }
         'quit' {
             $closed = $false
@@ -1333,8 +1486,7 @@ function Invoke-Op([string]$op, $a) {
             if (-not $tpl) { Fail 'XAE_NOT_FOUND' '找不到 TwinCAT 工程模板 TwinCAT Project.tsproj' '确认 XAE 安装完整，或在 settings.json 的 xae.project_template 指定模板路径' }
             if ($script:dte.Solution.IsOpen) {
                 $cur = [string]$script:dte.Solution.FullName
-                $root = [string]$a.workspace_root
-                if (-not $root -or -not $cur.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { Fail 'XAE_OTHER_PROJECT' ('这个 XAE 正打开工作区以外的工程，不会关闭它：' + $cur) '由用户自己关闭该工程后重试' }
+                if (-not (Test-Within $cur $a.workspace_root)) { Fail 'XAE_OTHER_PROJECT' ('这个 XAE 正打开工作区以外的工程，不会关闭它：' + $cur) '由用户自己关闭该工程后重试' }
                 $un = Get-Unsaved $script:dte
                 if ($un.Count -gt 0) { Fail 'XAE_UNSAVED' ('XAE 中有未保存的文件：' + ($un -join '; ')) '请用户保存后重试' }
                 $script:dte.Solution.Close($false)
@@ -1383,12 +1535,27 @@ function Invoke-Op([string]$op, $a) {
                 if (-not $hit) { Fail 'OBJECT_NOT_FOUND' ('父节点下没有 ' + $before + '，没有新建') ('before 要写同一父节点下已有节点的名称，现有：' + ((@($names) | Select-Object -First 30) -join '、')) }
                 $before = [string]$hit
             }
-            $child = $p.CreateChild([string]$a.name, [int]$a.subtype, $before, $info)
+            $child = $null; $refused = New-Object System.Collections.ArrayList; $used = 0
+            $tries = @($a.tries | Where-Object { $_ })
+            if ($tries.Count) {
+                # The same device written in several ways. Only "XAE does not know this type" goes on to the next one.
+                for ($i = 0; $i -lt $tries.Count; $i++) {
+                    try { $child = $p.CreateChild([string]$a.name, [int]$tries[$i].subtype, $before, $(if ($tries[$i].info) { [string]$tries[$i].info } else { $null })); $used = $i; break }
+                    catch {
+                        $hr = Get-HResult $_.Exception
+                        if ($hr -notmatch '^0x9851000[123]$' -and $_.Exception.Message -notmatch '9851000[123]') { throw }
+                        [void]$refused.Add(@{ subtype = [int]$tries[$i].subtype; info = [string]$tries[$i].info; problem = $_.Exception.Message })
+                    }
+                }
+                if (-not $child) { Fail 'TYPE_UNKNOWN' ('XAE 不认识这个设备，' + $tries.Count + ' 种写法都被拒绝：' + ((@($refused) | ForEach-Object { [string]$_.subtype + ' / ' + $_.info }) -join '；')) '' }
+            }
+            else { $child = $p.CreateChild([string]$a.name, [int]$a.subtype, $before, $info) }
             # A wrong sub type or type info can leave an empty node without a name instead of an error.
             $nm = ''
             try { $nm = [string]$child.Name } catch { }
             if (-not $child -or -not $nm.Trim()) { Fail 'BAD_NODE' ('XAE 返回了没有名称的空节点：' + $a.parent + ' / ' + $a.name) '子类型或型号不适合这个父节点。不要保存，重新打开工程即可丢弃这个空节点' }
             $h = @{ created = $true; parent = [string]$a.parent; name = $nm }
+            if ($tries.Count) { $h.used = $tries[$used]; $h.refused = $refused.ToArray() }
             try { $h.path = [string]$child.PathName } catch { }
             if ($before) {
                 $h.before = $before; $h.placed = $false
@@ -1424,6 +1591,19 @@ function Invoke-Op([string]$op, $a) {
             return @{ consumed = $true; path = [string]$a.path }
         }
         'link' { Need-Sm; Do-Link ([string]$a.a) ([string]$a.b); return @{ linked = $true } }
+        'link_many' {
+            # Many links in one request. One that XAE refuses is reported and the others still follow; a lost XAE ends all.
+            Need-Sm
+            $l = New-Object System.Collections.ArrayList
+            foreach ($r in @($a.rows)) {
+                try { Do-Link ([string]$r.a) ([string]$r.b); [void]$l.Add(@{ ok = $true }) }
+                catch {
+                    if (Test-Lost $_.Exception) { throw }
+                    [void]$l.Add(@{ ok = $false; error = [string]$_.Exception.GetBaseException().Message })
+                }
+            }
+            return @{ items = $l.ToArray() }
+        }
         'unlink' {
             Need-Sm
             if (-not [string]$a.b -and (Test-SafetyLinks ([string]$a.a))) { Fail 'SAFETY_READ_ONLY' ('这个变量有 TwinSAFE 链接，没有取消：' + $a.a) '安全链接由有资质的工程师在 XAE 中修改；其余链接用 b 逐个指定' }
@@ -1584,7 +1764,17 @@ function Invoke-Op([string]$op, $a) {
             # The wizards of TwinCAT C++; XAE may show their dialog when the C++ tools are missing.
             Need-Sm
             $p = Lookup ([string]$a.parent)
-            $null = With-Quiet { $script:made = $p.CreateChild([string]$a.name, [int]$a.subtype, '', [string]$a.info) }
+            $tries = @($a.tries | Where-Object { $_ })
+            if (-not $tries.Count) { $tries = @([pscustomobject]@{ subtype = $a.subtype; info = $a.info }) }
+            $script:made = $null; $why = New-Object System.Collections.ArrayList
+            foreach ($t in $tries) {
+                try { $null = With-Quiet { $script:made = $p.CreateChild([string]$a.name, [int]$t.subtype, '', [string]$t.info) }; break }
+                catch {
+                    if (Test-Lost $_.Exception) { throw }
+                    [void]$why.Add([string]$t.info + '（' + (Get-HResult $_.Exception) + '）' + $_.Exception.Message)
+                }
+            }
+            if (-not $script:made -and $why.Count) { Fail 'CPP_WIZARD_FAILED' ('XAE 没有建成 C++ 对象：' + ($why -join '；')) '' }
             $child = $script:made
             $nm = ''
             try { $nm = [string]$child.Name } catch { }
@@ -1613,6 +1803,29 @@ function Invoke-Op([string]$op, $a) {
         'scope_list' {
             Need-Dte
             return @{ scopes = @(Get-Scopes | ForEach-Object { @{ project = $_.project; name = $_.name; file = $_.file } }) }
+        }
+        'scope_add' {
+            # A measurement project that is ready on disk becomes a project of the open solution, as "Add > Existing Project" does.
+            Need-Dte
+            $file = [string]$a.file
+            $old = $null
+            foreach ($p in (Get-SolutionProjects $script:dte.Solution.Projects)) { try { if ([string]$p.FullName -eq $file) { $old = $p; break } } catch { } }
+            if ($old) {
+                if ($a.item) { $null = With-Quiet { $old.ProjectItems.AddFromFile([string]$a.item) }; try { $old.Save() } catch { } }
+                return @{ added = [bool]$a.item; scopes = @(Get-Scopes | ForEach-Object { @{ project = $_.project; name = $_.name; file = $_.file } }) }
+            }
+            $null = With-Quiet { $script:dte.Solution.AddFromFile($file, $false) }
+            $script:dte.Solution.SaveAs([string]$script:dte.Solution.FullName)
+            return @{ added = $true; scopes = @(Get-Scopes | ForEach-Object { @{ project = $_.project; name = $_.name; file = $_.file } }) }
+        }
+        'adapters' {
+            # The network cards of this PC, read from Windows. Nothing is sent on any network.
+            $l = New-Object System.Collections.ArrayList
+            foreach ($n in @(Get-CimInstance Win32_NetworkAdapter -Filter 'PhysicalAdapter=TRUE' -ErrorAction Stop)) {
+                if (-not $n.GUID -or -not $n.MACAddress) { continue }
+                [void]$l.Add(@{ description = [string]$n.Name; connection = [string]$n.NetConnectionID; guid = [string]$n.GUID; mac = [string]$n.MACAddress; service = [string]$n.ServiceName; connected = ([int]$n.NetConnectionStatus -eq 2) })
+            }
+            return @{ adapters = $l.ToArray() }
         }
         'scope_record' {
             # Reads variables only. Nothing is written to the PLC, and neither PLC nor axis is started.

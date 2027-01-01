@@ -10,6 +10,7 @@ from lib import offline
 IG_HND_BYNAME, IG_VAL_BYHND, IG_RELEASE_HND = 0xF003, 0xF005, 0xF006
 IG_SYM_VERSION, IG_INFO_BYNAMEEX = 0xF008, 0xF009
 IG_SYM_UPLOAD, IG_DT_UPLOAD, IG_UPLOADINFO2 = 0xF00B, 0xF00E, 0xF00F
+IG_SUM_READ, IG_SUM_WRITE, IG_SUM_RW = 0xF080, 0xF081, 0xF082        # one request for many variables; the offset is their number
 PORT_SYSTEM = 10000
 
 STATES = {0: 'INVALID', 1: 'IDLE', 2: 'RESET', 3: 'INIT', 4: 'START', 5: 'RUN', 6: 'STOP', 7: 'SAVECFG',
@@ -31,6 +32,10 @@ PRIM = {'BOOL': '?', 'BIT': '?', 'BYTE': 'B', 'USINT': 'B', 'SINT': 'b', 'WORD':
 RANGES = {'b': (-128, 127), 'B': (0, 255), 'h': (-32768, 32767), 'H': (0, 65535), 'i': (-2 ** 31, 2 ** 31 - 1),
           'I': (0, 2 ** 32 - 1), 'q': (-2 ** 63, 2 ** 63 - 1), 'Q': (0, 2 ** 64 - 1)}
 MAX_ELEMS = 1000
+
+
+class _NoSum(Exception):
+    """The answer to a sum request is not what it should be: ask one by one."""
 
 
 class AdsError(Exception):
@@ -184,13 +189,14 @@ class DllBackend:
             return buf.raw[:got.value]
 
     def write(self, port, ig, io, data, netid=None):
-        offline.check_ads('写入')
+        guard(port, ig, io, data, netid)
         with self.lock:
             a = self._addr(port, netid)
             buf = ctypes.create_string_buffer(bytes(data), len(data))
             self._check(self.dll.AdsSyncWriteReqEx(self.port, ctypes.byref(a), ig, io, len(data), buf), 'Write')
 
     def readwrite(self, port, ig, io, n, data, netid=None):
+        guard(port, ig, io, data, netid, True)
         with self.lock:
             a = self._addr(port, netid)
             rbuf = ctypes.create_string_buffer(max(n, 1))
@@ -208,7 +214,7 @@ class DllBackend:
             return s.value, d.value
 
     def write_control(self, port, ads_state, dev_state=0, netid=None):
-        offline.check_ads('切换运行状态')
+        offline.check_ads(offline.RUN_STATE)
         with self.lock:
             a = self._addr(port, netid)
             self._check(self.dll.AdsSyncWriteControlReqEx(self.port, ctypes.byref(a), ads_state, dev_state, 0, None), 'WriteControl')
@@ -230,9 +236,36 @@ class DllBackend:
         self.port = 0
 
 
+def guard(port, ig, io, data, netid=None, readwrite=False):
+    """Before anything is sent that could change a value on the target. A sum request is looked into: it may carry writes."""
+    if not readwrite:
+        return offline.check_ads('写入', None if netid else [(port, ig, io, len(data))])
+    if ig in (IG_INFO_BYNAMEEX, IG_HND_BYNAME, IG_SUM_READ):
+        return
+    if ig == IG_SUM_RW and len(data) >= 16 * io and all(struct.unpack_from('<I', data, 16 * i)[0] == IG_INFO_BYNAMEEX for i in range(io)):
+        return
+    where = [(port, *struct.unpack_from('<III', data, 12 * i)) for i in range(io)] if ig == IG_SUM_WRITE and not netid and 0 < 12 * io <= len(data) else None
+    offline.check_ads('写入', where)
+
+
 # ------------------------------------------------------------------ parsing
 def _cstr(buf, off, n, enc='latin-1'):
     return buf[off:off + n].decode(enc, 'replace')
+
+
+def _comment(raw):
+    """The table does not say how comments are stored: UTF-8 or the code page of the PC that built the program (Chinese: GBK), else Western."""
+    if raw.isascii():
+        return raw.decode('ascii')
+    try:
+        return raw.decode('utf-8')
+    except UnicodeDecodeError:
+        pass
+    # Only the common Chinese characters and signs count: "°C" would also be a valid, but wrong, pair of GBK.
+    pairs, single = len(re.findall(rb'[\xb0-\xf7][\xa1-\xfe]', raw)), len(re.findall(rb'(?<![\x80-\xff])[\x80-\xff](?![\x80-\xff])', raw))
+    if re.search(rb'[\xa1-\xa9\xb0-\xd7][\xa1-\xfe]', raw) and (re.fullmatch(rb'(?:[\x00-\x7f]|[\xa1-\xa9\xb0-\xf7][\xa1-\xfe])*', raw) or pairs > 2 * single):
+        return raw.decode('gbk', 'replace')
+    return raw.decode('cp1252', 'replace')
 
 
 def parse_symbol(buf, off=0):
@@ -242,7 +275,7 @@ def parse_symbol(buf, off=0):
     p = off + 30
     name = _cstr(buf, p, nl); p += nl + 1
     typ = _cstr(buf, p, tl); p += tl + 1
-    com = _cstr(buf, p, cl, 'cp1252')
+    com = _comment(buf[p:p + cl])
     return {'name': name, 'type': typ, 'comment': com, 'ig': ig, 'io': io, 'size': size, 'adst': adst,
             'flags': flags}, (off + elen if elen else len(buf))
 
@@ -263,7 +296,7 @@ def parse_datatype(buf, off=0):
     p = off + 42
     name = _cstr(buf, p, nl); p += nl + 1
     typ = _cstr(buf, p, tl); p += tl + 1
-    com = _cstr(buf, p, cl, 'cp1252'); p += cl + 1
+    com = _comment(buf[p:p + cl]); p += cl + 1
     dims = []
     for _ in range(adim):
         lo, n = struct.unpack_from('<iI', buf, p)
@@ -276,8 +309,50 @@ def parse_datatype(buf, off=0):
         sub, nxt = parse_datatype(buf, p)
         subs.append(sub)
         p = nxt
-    return {'name': name, 'type': typ, 'comment': com, 'size': size, 'offs': offs, 'adst': adst,
-            'flags': flags, 'dims': dims, 'subitems': subs}, off + elen
+    d = {'name': name, 'type': typ, 'comment': com, 'size': size, 'offs': offs, 'adst': adst,
+         'flags': flags, 'dims': dims, 'subitems': subs}
+    if flags & 0x2000 and size in (1, 2, 4, 8):
+        d['enum'] = _enum_names(buf, p, off + elen, size, flags, adst)
+    return d, off + elen
+
+
+def _enum_names(buf, p, end, size, flags, adst):
+    """{number: name} from the tail of a data type entry, or {} when it does not read cleanly: then only numbers are used."""
+    try:
+        p += (16 if flags & 0x80 else 0) + (size if flags & 0x200 else 0)
+        if flags & 0x800:                                   # methods
+            if struct.unpack_from('<H', buf, p)[0]:
+                return {}
+            p += 2
+        if flags & 0x1000:                                  # attributes
+            n = struct.unpack_from('<H', buf, p)[0]; p += 2
+            for _ in range(n):
+                p += 2 + buf[p] + 1 + buf[p + 1] + 1
+        n, out = struct.unpack_from('<H', buf, p)[0], {}
+        p += 2
+        for _ in range(n):
+            k = buf[p]
+            name = _cstr(buf, p + 1, k)
+            p += k + 2
+            if p + size > end or not re.fullmatch(r'[A-Za-z_]\w*', name):
+                return {}
+            out[int.from_bytes(buf[p:p + size], 'little', signed=adst in (2, 3, 16, 20))] = name
+            p += size
+        return out
+    except (struct.error, IndexError):
+        return {}
+
+
+def enum_names(t, types):
+    """{number: name} of an enumeration, through aliases."""
+    for _ in range(8):
+        dt = (types or {}).get(norm(t))
+        if not dt or dt['subitems']:
+            return {}
+        if dt.get('enum'):
+            return dt['enum']
+        t = dt['type']
+    return {}
 
 
 def parse_datatypes(buf, count=None):
@@ -463,7 +538,15 @@ def encode(t, adst, size, value, types, enc='gbk', depth=0):
         return b''.join(encode(elem, 0, es, v, types, enc, depth + 1) for v in value)
     dt = types.get(T) if types else None
     if dt and not dt['subitems'] and dt['type'] and norm(dt['type']) != T and depth < 8:
-        if isinstance(value, str) and not _string_type(norm(dt['type'])):
+        names = enum_names(t, types)
+        if isinstance(value, str) and names:
+            hit = [k for k, v in names.items() if v.upper() == value.strip().rsplit('.', 1)[-1].upper()]
+            if not hit:
+                raise c.ToolError('VALUE_INVALID', f'枚举 {t} 没有 {value}', '可用：' + '、'.join(f'{v}={k}' for k, v in list(names.items())[:40]))
+            value = hit[0]
+        elif names and type(value) is int and value not in names:
+            raise c.ToolError('VALUE_INVALID', f'枚举 {t} 没有数值 {value}', '可用：' + '、'.join(f'{v}={k}' for k, v in list(names.items())[:40]))
+        if isinstance(value, str) and not _string_type(norm(dt['type'])) and norm(dt['type']) != 'TIME':
             raise c.ToolError('VALUE_INVALID', f'{t} 是枚举/别名，请写整数值', '先 ads_read 看当前值，或用 plc_variables 查看枚举成员的数值')
         return encode(dt['type'], dt['adst'], size, value, types, enc, depth + 1)
     fmt = ADST.get(adst)
@@ -486,6 +569,7 @@ class Client:
     def __init__(self, backend):
         self.b = backend
         self.cache = {}
+        self.no_sum = set()         # ports that do not know sum requests
         self.lock = threading.Lock()
 
     @property
@@ -584,12 +668,110 @@ class Client:
             raise c.ToolError('FILE_TOO_LARGE', f'{name} 大小 {e["size"]} 字节，过大', '读取其中的成员或元素')
         return e, self.read_entry(port, e)
 
-    def write_entry(self, port, e, data):
-        offline.check_ads('写变量')
+    # Many variables in one request. A target that does not know these requests is asked one by one, with the same result.
+    def _sum(self, port, ig, count, n, data):
+        if port in self.no_sum:
+            raise _NoSum()
         try:
-            self.b.write(port, e['ig'], e['io'], data)
-        except AdsError as ex:
-            raise tool_error(ex, e['name'])
+            return self.b.readwrite(port, ig, count, n, data)
+        except AdsError as e:
+            if e.code in (1793, 1794, 1795, 1797):          # not known here: nothing was done
+                self.no_sum.add(port)
+                raise _NoSum()
+            raise tool_error(e)
+
+    def info_many(self, port, names):
+        """[entry or ToolError] for each name."""
+        good = [n for n in names if NAME_RE.fullmatch(n or '') and len(n) <= 200]
+        got, part = {}, 4096
+        try:
+            for i in range(0, len(good) if len(good) > 1 else 0, 100):
+                some = good[i:i + 100]
+                wire = [n.encode('latin-1') + b'\0' for n in some]
+                raw = self._sum(port, IG_SUM_RW, len(some), len(some) * (8 + part),
+                                b''.join(struct.pack('<IIII', IG_INFO_BYNAMEEX, 0, part, len(w)) for w in wire) + b''.join(wire))
+                at = 8 * len(some)
+                if len(raw) < at:
+                    raise _NoSum()
+                for k, n in enumerate(some):
+                    code, size = struct.unpack_from('<II', raw, 8 * k)
+                    got[n] = tool_error(AdsError(code), n) if code else raw[at:at + size]
+                    at += size
+        except _NoSum:
+            got = {}
+        out = []
+        for n in names:
+            try:
+                r = got.get(n)
+                out.append(r if isinstance(r, c.ToolError) and r.code == 'SYMBOL_NOT_FOUND' else parse_symbol(r)[0] if isinstance(r, bytes) and len(r) >= 30 else self.info(port, n))
+            except c.ToolError as ex:
+                out.append(ex)
+        return out
+
+    def _types_for(self, port, entries):
+        return self.types(port) if any(norm(e['type']) not in PRIM and not _string_type(norm(e['type'])) for e in entries) else {}
+
+    def read_raw(self, port, entries):
+        """[bytes or ToolError] for each entry."""
+        out, i = [], 0
+        for e in entries:
+            if isinstance(e, c.ToolError):
+                raise e
+        while i < len(entries):
+            some, size = [], 0
+            while i < len(entries) and len(some) < 500 and (not some or size + entries[i]['size'] <= 262144):
+                some.append(entries[i]); size += entries[i]['size']; i += 1
+            try:
+                if len(some) < 2:
+                    raise _NoSum()
+                raw = self._sum(port, IG_SUM_READ, len(some), 4 * len(some) + size, b''.join(struct.pack('<III', e['ig'], e['io'], e['size']) for e in some))
+                if len(raw) != 4 * len(some) + size:
+                    raise _NoSum()
+                at = 4 * len(some)
+                for k, e in enumerate(some):
+                    code = struct.unpack_from('<I', raw, 4 * k)[0]
+                    out.append(tool_error(AdsError(code), e['name']) if code else raw[at:at + e['size']])
+                    at += e['size']
+            except _NoSum:
+                for e in some:
+                    try:
+                        out.append(self.b.read(port, e['ig'], e['io'], e['size']))
+                    except AdsError as ex:
+                        out.append(tool_error(ex, e['name']))
+        return out
+
+    def read_many(self, port, entries):
+        """[value or ToolError] for each entry."""
+        types, out = self._types_for(port, entries), []
+        for e, raw in zip(entries, self.read_raw(port, entries)):
+            try:
+                out.append(raw if isinstance(raw, c.ToolError) else decode(e['type'], e['adst'], e['size'], raw, types, self.enc))
+            except c.ToolError as ex:
+                out.append(ex)
+        return out
+
+    def write_many(self, port, plan):
+        """plan = [(entry, bytes)]. Returns [None or ToolError]."""
+        offline.check_ads('写变量', [(port, e['ig'], e['io'], len(d)) for e, d in plan])
+        if len(plan) > 1:
+            try:
+                raw = self._sum(port, IG_SUM_WRITE, len(plan), 4 * len(plan),
+                                b''.join(struct.pack('<III', e['ig'], e['io'], len(d)) for e, d in plan) + b''.join(d for _, d in plan))
+                if len(raw) != 4 * len(plan):
+                    return [c.ToolError('ADS_ERROR', '目标没有说清写入结果')] * len(plan)          # never sent a second time: reading back shows what happened
+                return [tool_error(AdsError(x), e['name']) if x else None for (e, _), x in zip(plan, struct.unpack(f'<{len(plan)}I', raw))]
+            except _NoSum:
+                pass
+            except c.ToolError as ex:
+                return [ex] * len(plan)                     # perhaps written, perhaps not: reading back shows it
+        out = []
+        for e, d in plan:
+            try:
+                self.b.write(port, e['ig'], e['io'], d)
+                out.append(None)
+            except AdsError as ex:
+                out.append(tool_error(ex, e['name']))
+        return out
 
     def encode_for(self, port, e, value):
         return encode(e['type'], e['adst'], e['size'], value, self.types(port), self.enc)

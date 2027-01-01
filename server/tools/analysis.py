@@ -65,15 +65,20 @@ def _parts(rel, o):
             yield label, 'implementation', impl
 
 
-@c.tool('plc_xref', '变量/符号交叉引用：在整个 PLC 工程中查找 name 出现的位置，标注声明、读、写、调用、参数名。支持 GVL_IO.bStart 形式。',
+@c.tool('plc_xref', '变量/符号交叉引用：在整个 PLC 工程中查找 name 出现的位置，标注声明、读、写、调用、参数名。支持 GVL_IO.bStart 形式；只写 bStart 时也包括 GVL_IO.bStart、fbA.bStart 这类带前缀的引用，并按前缀分别计数。',
         ('project', 'name'), params={'project': PROJECT, 'name': c.S('标识符，如 bStart、GVL_IO.bStart、fbAxis.M_Reset', 120,
                                                                      pattern=r'[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*'),
                                      'limit': c.I('最多返回条数，默认 300', 1, 1000)}, group='project')
-def xref(project, name, limit=300):
+def xref_tool(project, name, limit=300):
+    return xref(project, name, limit)
+
+
+def xref(project, name, limit=300, qualified=True):
     pp, info, objs, errs = _objects(project)
     pieces = name.split('.')
-    pat = re.compile(r'(?<![A-Za-z0-9_.])' + r'\s*\.\s*'.join(re.escape(p) for p in pieces) + r'(?![A-Za-z0-9_])', re.I)
-    hits, counts, last = [], {}, pieces[-1].lower()
+    bare = qualified and len(pieces) == 1
+    pat = re.compile((r'(?<![A-Za-z0-9_.])((?:[A-Za-z_]\w*(?:\s*\[[^\]\n]*\]|\s*\([^()\n]*\)|\^)*\s*\.\s*)*)' if bare else r'(?<![A-Za-z0-9_.])') + r'\s*\.\s*'.join(re.escape(p) for p in pieces) + r'(?![A-Za-z0-9_])', re.I)
+    hits, counts, last, names = [], {}, pieces[-1].lower(), {}
     for rel, o in objs:
         for label, part, text in _parts(rel, o):
             clean = st.clean(text)
@@ -82,6 +87,7 @@ def xref(project, name, limit=300):
             raw = text.splitlines()
             own = part == 'declaration' and not label and len(pieces) > 1 and o['name'].lower() == pieces[-2].lower()       # GVL_X.a is declared as a
             for m in (re.finditer(rf'(?im)(?<![\w.]){re.escape(pieces[-1])}(?=\s*(?:,|:(?!=)|AT\b))', clean) if own else pat.finditer(clean)):
+                full = re.sub(r'\s+', '', m[0]) if bare and not own and m[1] else None
                 line = st.line_of(clean, m.start())
                 if part == 'declaration':
                     kind = 'declare'
@@ -97,13 +103,16 @@ def xref(project, name, limit=300):
                     else:
                         kind = 'read'
                 counts[kind] = counts.get(kind, 0) + 1
+                if bare:
+                    k = re.sub(r'\[[^\]]*\]|\([^()]*\)', '', full or name).lower()
+                    names.setdefault(k, [full or name, 0])[1] += 1
                 if len(hits) < limit:
                     code = raw[line - 1].strip()[:160] if line - 1 < len(raw) else ''
                     hits.append({'file': rel, 'object': o['name'], 'member': label or None, 'part': part,
-                                 'line': line, 'kind': kind, 'code': code})
+                                 'line': line, 'kind': kind, 'code': code, **({'as': full} if full else {})})
     total = sum(counts.values())
     via = _aliases(objs, pieces)
-    return {'name': name, 'total': total, 'counts': counts, 'hits': hits, 'truncated': total > len(hits), **({'indirect': via[:100]} if via else {}),
+    return {'name': name, 'total': total, 'counts': counts, 'hits': hits, 'truncated': total > len(hits), **({'written_as': {a: n for a, n in names.values()}} if len(names) > 1 else {}), **({'indirect': via[:100]} if via else {}),
             'note': '基于文本规则：write/param 需结合代码确认；库中的引用不在范围内' + ('。indirect 是经引用、指针或整个结构赋值到达的位置，是否真的写到这个成员要结合代码确认' if via else '')}
 
 

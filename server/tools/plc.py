@@ -615,7 +615,7 @@ def _outside(pp, name, own):
     for f in root.rglob('*'):
         if f.suffix.lower() in ('.tcvis', '.tsproj', '.xti', '.view', '.content', '.usercontrol', '.tcrecipe', '.tcgtlo') and f.is_file():
             try:
-                k = len(pat.findall(f.read_text(encoding='utf-8-sig', errors='replace')))
+                k = len(pat.findall(fs.text_of(f)))
             except OSError:
                 continue
             if k:

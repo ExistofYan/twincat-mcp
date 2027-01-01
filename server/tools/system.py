@@ -95,7 +95,13 @@ def io_catalog(search, vendor=None, limit=40):
                           '需要装有 TwinCAT XAE 的电脑；第三方驱动器的 ESI 文件要从厂商取得后放入该文件夹')
     want, ven, rows, bad = search.lower(), (vendor or '').lower(), {}, []
     files = sorted(d.glob('*.xml'))
-    for f in files:
+    key = (want, ven, str(d), len(files), max((f.stat().st_mtime_ns for f in files), default=0))
+    if key in _FOUND:                                    # some of these files have 20 MB: read once
+        rows, bad = _FOUND[key]
+        files_left = []
+    else:
+        files_left = files
+    for f in files_left:
         try:
             if ven and ven not in f.name.lower() and ven not in _vendor(f).lower():
                 continue
@@ -105,25 +111,67 @@ def io_catalog(search, vendor=None, limit=40):
             if b'<!ENTITY' in raw[:20000]:
                 bad.append(f.name)
                 continue
-            for _, e in ET.iterparse(f):
-                if L(e.tag) != 'Device':
-                    continue
+            for e in _devices(raw, want, f):
                 t = next((x for x in e if L(x.tag) == 'Type'), None)
                 names = [(x.get('LcId'), (x.text or '').strip()) for x in e if L(x.tag) == 'Name']
                 if t is not None:
                     typ = (t.text or '').strip()
                     label = next((n for k, n in names if k == '1033'), names[0][1] if names else '')
                     if want in typ.lower() or want in label.lower():
-                        r = rows.setdefault((typ, t.get('ProductCode'), f.name), {'type': typ, 'product': t.get('ProductCode'), 'name': label, 'revisions': [], 'file': f.name})
+                        r = rows.setdefault((typ, t.get('ProductCode'), f.name), {'type': typ, 'product': t.get('ProductCode'), 'name': label, 'revisions': [], 'file': f.name, 'vendor_id': _vendor_id(raw)})
                         if t.get('RevisionNo') and t.get('RevisionNo') not in r['revisions']:
                             r['revisions'].append(t.get('RevisionNo'))
-                e.clear()
         except (OSError, ET.ParseError):
             bad.append(f.name)
-    out = sorted(rows.values(), key=lambda r: (not r['type'].lower().startswith(want), r['type']))
-    for r in out:
-        r['revisions'] = sorted(r['revisions'])[-6:]
+    if files_left:
+        while len(_FOUND) > 200:
+            _FOUND.pop(next(iter(_FOUND)))
+        _FOUND[key] = rows, bad
+    out = [dict(r, revisions=sorted(r['revisions'])[-6:]) for r in sorted(rows.values(), key=lambda r: (not r['type'].lower().startswith(want), r['type']))]
     return {'folder': str(d), 'files': len(files), 'matched': len(out), 'devices': out[:limit], **({'unreadable': bad[:20]} if bad else {})}
+
+
+_FOUND = {}
+_ENDS = re.compile(rb'<Device[\s>]|</Device>')
+
+
+def _devices(raw, want, f):
+    """The <Device> parts of a description file that hold the text. Only these are parsed: a file of 20 MB describes hundreds of terminals."""
+    low, name = raw.lower(), want.encode()
+    head = re.match(rb'\s*(?:\xef\xbb\xbf)?<\?xml[^>]*encoding=["\']([\w-]+)', raw)
+    enc = head[1].decode() if head else 'utf-8'
+    cut, start = [], None
+    if want.isascii() and enc.lower() in ('utf-8', 'iso-8859-1', 'windows-1252', 'us-ascii') and b'<!--' not in raw:
+        for m in _ENDS.finditer(raw):
+            if m[0] == b'</Device>':
+                if start is None:
+                    cut = None
+                    break
+                cut.append((start, m.end()))
+                start = None
+            elif start is None:
+                start = m.start()
+            else:                                       # one inside another: not the usual form
+                cut = None
+                break
+        try:
+            if cut:
+                return [ET.fromstring(raw[a:b].decode(enc)) for a, b in cut if low.find(name, a, b) >= 0]
+        except (ET.ParseError, UnicodeDecodeError, LookupError):
+            pass                                        # prefixes that are declared outside: read the whole file
+    out = []
+    for _, e in ET.iterparse(f):
+        if L(e.tag) == 'Device':
+            if any(L(x.tag) in ('Type', 'Name') for x in e):
+                keep = ET.Element('Device')
+                keep.extend([x for x in e if L(x.tag) in ('Type', 'Name')])
+                out.append(keep)
+    return out
+
+
+def _vendor_id(raw):
+    m = re.search(rb'<Vendor\b.*?<Id>\s*(#x)?([0-9A-Fa-f]+)\s*</Id>', raw[:20000], re.S)
+    return int(m[2], 16 if m[1] else 10) if m else None
 
 
 def _vendor(f):
@@ -200,12 +248,15 @@ EVENT = c.O({'id': c.I('事件编号，类内唯一', 1, 2147483647), 'name': c.
              'severity': c.S('等级，默认 Warning', enum=('Verbose', 'Info', 'Warning', 'Error', 'Critical'))}, ('id', 'name', 'text'))
 
 
-@c.tool('tc_event_class', '在工作区工程的类型系统中新建或补充 EventLogger 事件类（报警和消息文字）。同编号的事件被更新，其余保留。PLC 中用 TC_EVENTS.类名.事件名。',
-        ('file', 'name', 'events'), params={'file': c.S('工作区中的 .sln 或 .tsproj'), 'name': c.S('事件类名', 63, pattern=r'[A-Za-z_]\w*'), 'text': c.S('事件类显示文字', 200),
-                                            'events': c.A(EVENT, '事件', 200)}, group='workspace', readonly=False)
-def event_class(file, name, events, text=None):
+@c.tool('tc_event_class', '在工作区工程的类型系统中新建或补充 EventLogger 事件类（报警和消息文字）。同编号的事件被更新，其余保留；remove 删除事件，delete=true 删除整个事件类（程序还在用时不删）。PLC 中用 TC_EVENTS.类名.事件名。',
+        ('file', 'name'), params={'file': c.S('工作区中的 .sln 或 .tsproj'), 'name': c.S('事件类名', 63, pattern=r'[A-Za-z_]\w*'), 'text': c.S('事件类显示文字', 200),
+                                            'events': c.A(EVENT, '要新建或更新的事件', 200), 'remove': c.A(c.I('事件编号', 0), '要删除的事件编号', 200), 'delete': c.B('删除整个事件类')}, group='workspace', readonly=False)
+def event_class(file, name, events=None, text=None, remove=None, delete=False):
     import uuid
     need_ws(file)
+    events = events or []
+    if not (events or remove or delete or text) or delete and (events or remove or text):
+        raise c.ToolError('INVALID_ARGS', '给 events、remove 或 text；删除整个类只给 delete=true')
     from tools.analysis import _tsproj
     rel = _tsproj(file)
     need_ws(rel)
@@ -225,6 +276,32 @@ def event_class(file, name, events, text=None):
             old = _event_class(e)
             guid, name = old['guid'], old['name']
     rows = {e['id']: e for e in (old['events'] if old else [])}
+    if (remove or delete) and not old:
+        raise c.ToolError('OBJECT_NOT_FOUND', '没有事件类 ' + name, '用 tc_system_read 查看')
+    if remove or delete:
+        gone = [e for e in rows.values() if delete or e['id'] in remove]
+        lost = sorted(set(remove or ()) - set(rows))
+        if lost:
+            raise c.ToolError('OBJECT_NOT_FOUND', f'{name} 里没有编号 {lost}', '', candidates=sorted(rows))
+        used = _event_users(rel, name, None if delete else {e['name'] for e in gone})
+        if used:
+            raise c.ToolError('IN_USE', f'程序还在用 {name}：{used[0]}', '先改掉这些引用再删除', used_by=used[:20])
+        if delete:
+            if src.count(guid) > 1:
+                raise c.ToolError('IN_USE', f'事件类 {name} 被工程其他位置按编号引用，请在 XAE 的 Type System 中删除')
+            i = src.index(guid)
+            i, j = src.rindex('<DataType>', 0, i), src.index('</DataType>', i) + len('</DataType>')
+            new = src[:i].rstrip(' \t') + re.sub(r'^[ \t]*\r?\n', '', src[j:])
+            new = re.sub(r'\n[ \t]*<DataTypes>\s*</DataTypes>', '', new)
+            if any(L(e.tag) == 'DataType' and _event_class(e)['name'] == name for e in tcobj.tree(new).iter() if L(e.tag) == 'DataType' and any(L(k.tag) == 'EventId' for k in e)):
+                raise c.ToolError('NOT_APPLIED', '没有删除：文件里有不止一处 ' + name)
+            fs.save(rel, new, info)
+            touched()
+            return {'file': rel, 'deleted': name, 'events_removed': len(rows), 'next': 'xae_open → xae_build 确认'}
+        for e in gone:
+            rows.pop(e['id'])
+        if not rows:
+            raise c.ToolError('INVALID_ARGS', '这样会删光全部事件', '删除整个类用 delete=true')
     for e in events:
         rows[e['id']] = {**rows.get(e['id'], {}), **e, 'severity': e.get('severity') or rows.get(e['id'], {}).get('severity') or 'Warning'}
     clash = [e['name'] for e in rows.values() if sum(x['name'].upper() == e['name'].upper() for x in rows.values()) > 1]
@@ -254,6 +331,19 @@ def event_class(file, name, events, text=None):
     touched()
     return {'file': rel, 'updated': bool(old), 'event_class': back,
             'next': f'plc_library 添加 Tc3_EventLogger；代码模板见 plc_snippet event_message，或 fbMsg.CreateEx(TC_EVENTS.{name}.{back["events"][0]["name"]}, 0)。尚未在真实 XAE 中打开验证，编译后确认'}
+
+
+def _event_users(rel, name, events):
+    """Places in the PLC code below this TwinCAT project that name the class, or one of these events of it."""
+    from lib import st as sl
+    pat, out = re.compile(r'(?i)(?<![\w.])(?:TC_EVENTS\s*\.\s*)?' + re.escape(name) + r'\s*\.\s*(\w+)'), []
+    for p in fs.walk(fs.resolve(rel)[1].parent):
+        if p.suffix.lower() in ('.tcpou', '.tcgvl', '.tcdut', '.tcitf', '.tcio') and not fs.linked(p):
+            for m in re.finditer(r'<!\[CDATA\[(.*?)\]\]>', fs.text_of(p), re.S):
+                for u in pat.finditer(sl.mask(m[1])):
+                    if events is None or u[1].upper() in {e.upper() for e in events}:
+                        out.append(f'{fs.rel_of(p)}：{u[0]}')
+    return list(dict.fromkeys(out))
 
 
 # ------------------------------------------------------------------ SAFETY
@@ -364,8 +454,8 @@ def _signals(project, charts):
                 'charts': c.A(c.O({'name': c.S('图表名', 80), 'signals': c.A(SIGNAL, '曲线', 32)}, ('signals',)), '每个图表一组曲线', 12),
                 'netid': c.S('目标 AMS NetId，默认本机 127.0.0.1.1.1', 40, pattern=r'\d{1,3}(\.\d{1,3}){5}'), 'port': c.I('PLC 端口，默认 851', 1, 65535),
                 'sample_ms': {'type': 'number', 'description': '采样时间；不给时按任务周期采样'}, 'record_s': c.I('记录时长（秒），默认 600', 1, 86400),
-                'overwrite': c.B('覆盖同名文件')}, group='workspace', readonly=False)
-def scope_create(project, name, charts, netid='127.0.0.1.1.1', port=851, sample_ms=None, record_s=600, overwrite=False):
+                'overwrite': c.B('覆盖同名文件'), 'add_to_solution': c.B('同时加进方案，scope_record 才能录制它，默认 true')}, group='workspace', readonly=False)
+def scope_create(project, name, charts, netid='127.0.0.1.1.1', port=851, sample_ms=None, record_s=600, overwrite=False, add_to_solution=True):
     x, spec = _signals(project, charts)
     if sample_ms is not None and not 0 < sample_ms <= 60000:
         raise c.ToolError('INVALID_ARGS', 'sample_ms 需要在 0 到 60000 之间')
@@ -376,9 +466,15 @@ def scope_create(project, name, charts, netid='127.0.0.1.1.1', port=851, sample_
     text = scope.build(name, spec, netid, port, sample_ms, record_s)
     back = scope.read(text)
     fs.save(rel, '<?xml version="1.0" encoding="utf-8"?>\n' + text, {'encoding': 'utf-8', 'bom': False, 'newline': '\r\n'}, create=not path.exists())
-    touched()
-    return {'file': rel, 'charts': back['charts'], 'opened_in_scope': False,
-            'next': '用 TwinCAT Scope View 打开此文件。记录需要在线的控制器，由人在 Scope 中启动。文件结构来自 3.1.4024 的样例，尚未在真实 Scope View 中打开验证'}
+    into = {}
+    if add_to_solution:
+        from tools import scopeio
+        try:
+            into = scopeio.register(rel)
+        except c.ToolError as e:
+            into = {'problem': e.error, 'hint': e.hint}
+    return {'file': rel, 'charts': back['charts'], 'opened_in_scope': False, 'solution': {k: v for k, v in into.items() if k != 'file'} or None,
+            'next': 'scope_record 录制（方案在 XAE 中打开时），或用 TwinCAT Scope View 打开此文件。记录需要在线的控制器。文件结构来自 3.1.4024 的样例，尚未在真实 Scope View 中打开验证'}
 
 
 @c.tool('scope_edit', '修改工作区中已有的 Scope View 工程（.tcscopex）：往已有图表加曲线、增加图表、给图表改名；或当作模板换到另一个轴、另一个目标（replace、all_channels，用 save_as 另存）。其余曲线、颜色和设置不变；变量按 PLC 工程核对。只写文件，不启动记录、不连接控制器。', ('file',),
@@ -416,13 +512,12 @@ def scope_edit(file, project=None, charts=None, rename=None, netid=None, port=No
     new, added = scope.extend(text, spec, [(r['name'], r['new_name']) for r in rename or ()], netid or first.get('netid') or '127.0.0.1.1.1', port or int(first.get('port') or 851), sample_ms)
     back = scope.read(new)
     rel, digest = fs.save(out, new, info, **({'create': True} if save_as else {}))
-    touched()
     return {'file': rel, 'sha256': digest, 'added': added, **({'moved': moved, 'unchanged': sorted({s['symbol'] for ch in back['charts'] for s in ch['signals'] if s.get('symbol')} - set(moved.values()))} if replace else {}), 'renamed': [f'{r["name"]} → {r["new_name"]}' for r in rename or ()], 'charts': back['charts'], 'opened_in_scope': False,
             'next': '用 TwinCAT Scope View 打开核对；尚未在真实 Scope View 中验证'}
 
 
 # ------------------------------------------------------------------ PLC project properties
-_PROPS = {'company': 'Company', 'title': 'Title', 'version': 'Version', 'author': 'Author', 'description': 'Description', 'default_namespace': 'DefaultNamespace',
+_PROPS = {'company': 'Company', 'title': 'Title', 'version': 'ProjectVersion', 'author': 'Author', 'description': 'Description', 'default_namespace': 'DefaultNamespace',
           'released': 'Released', 'compiler_defines': 'CompilerDefines', 'generate_tpy': 'GenerateTpy'}
 
 
@@ -445,6 +540,16 @@ def project_settings(project, **kw):
     if not kw:
         return {'plcproj': pp, 'name': tsx.text(group, 'Name'), 'program_version': tsx.text(group, 'ProgramVersion'), 'settings': show(now)}
     need_ws(pp)
+    new = with_properties(text, kw)
+    tcobj.tree(new)
+    fs.save(pp, new, info)
+    touched()
+    return {'plcproj': pp, 'changed': sorted(kw), 'settings': show({k: next(((e.text or '') for g in [next(g for g in tcobj.tree(new) if L(g.tag) == 'PropertyGroup')] for e in g if L(e.tag) == t), None)
+                                                                  for k, t in _PROPS.items()}), 'next': '编译验证'}
+
+
+def with_properties(text, kw):
+    """The text of a .plcproj with some of _PROPS changed."""
     from xml.sax.saxutils import escape
     new = text
     for k, v in kw.items():
@@ -457,11 +562,7 @@ def project_settings(project, **kw):
         if not n:
             seg2 = seg.rstrip(' ') + '    ' + line + '\n  '
         new = head + seg2 + tail
-    tcobj.tree(new)
-    fs.save(pp, new, info)
-    touched()
-    return {'plcproj': pp, 'changed': sorted(kw), 'settings': show({k: next(((e.text or '') for g in [next(g for g in tcobj.tree(new) if L(g.tag) == 'PropertyGroup')] for e in g if L(e.tag) == t), None)
-                                                                  for k, t in _PROPS.items()}), 'next': '编译验证'}
+    return new
 
 
 # ------------------------------------------------------------------ graphical languages

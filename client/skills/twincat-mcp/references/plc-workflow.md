@@ -57,10 +57,11 @@ edits 的写法（plc_edit(file, edits) 相同，但不编译；dry_run=true 只
 |---|---|---|
 | SUCCESS | 本次编译输出确认成功 | 测逻辑或汇报 |
 | FAILED | 有错误 | plc_autofix 或手工改 |
-| UNKNOWN | 没读到编译输出，或有旧错误、跳过的工程 | xae_build(clean=true) 一次，仍不行就告诉用户 |
+| UNKNOWN | 没读到编译输出，或有跳过的工程 | xae_build(clean=true) 一次，仍不行就告诉用户 |
 | NOT_RUN | 全部工程被跳过 | 请用户确认解决方案配置里 PLC 工程勾选了编译 |
 
 ## 二、plc_autofix 的结果
+common_fixes 是编译之前一次改好的通病，列出文件、处数和原因；其余错误在 rounds 里。
 会自动改：唯一相近的拼写（变量、类型、成员）、缺 GVL 前缀、缺分号、恢复被删掉的声明和被改掉的类型、无损的类型转换。
 不会改：意图不唯一、会丢数据的转换、业务逻辑、库版本。
 

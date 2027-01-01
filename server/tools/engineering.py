@@ -3,7 +3,7 @@
 All changes go to the solution open in XAE (always a workspace copy) and are saved right away,
 so a later reload never drops them. Nothing here touches the runtime; activation stays in L4.
 """
-import os, json, time, re
+import os, json, time, re, uuid
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
@@ -21,7 +21,7 @@ BEFORE = c.S('插入到同一父节点下的这个节点之前（写节点名称
 
 def _need_open():
     if not c.STATE.get('solution'):
-        raise c.ToolError('NO_SOLUTION', '还没有在 XAE 中打开工作区方案', '先 xae_open，或用 tc_new_project 新建')
+        raise c.ToolError('NO_SOLUTION', '还没有在 XAE 中打开工作区方案', '先 xae_open，或用 tc_new_project 新建。用户自己在 XAE 里打开的工程只能激活和登录；要改它（包括扫描 IO、绑定），先 project_attach()，在离线机上确认一次，之后直接改原工程')
     automation.ensure_started(want=str(fs.resolve(c.STATE['solution'])[1]))
     automation.ensure_open(c.STATE['solution'])
 
@@ -37,6 +37,7 @@ def _modified(result):
     try:
         BRIDGE.call('save', timeout=T_SHORT)
         result['saved'] = True
+        automation.in_step()
         if kept:
             history.settle(c.STATE.get('solution'))
         else:
@@ -145,8 +146,10 @@ def new_project(name=None, plc_name=None, add_to_open=False):
     _, d, rel = fs.resolve('workspace/' + name, must_exist=False, allow_dir=True, kinds=None)
     if d.exists():
         raise c.ToolError('OBJECT_EXISTS', '工作区已有同名文件夹：workspace/' + name, '换一个名字，或 workspace_delete 旧的')
-    automation.ensure_started(explicit=True)
-    args = {'dir': str(d), 'name': name, 'plc_name': plc_name, 'templates': _templates(), 'workspace_root': str(fs.AREAS['workspace'].resolve())}
+    automation.ensure_started(explicit=True, want=str(d / (name + '.sln')))
+    if BRIDGE.call('status', timeout=T_SHORT).get('solution_open'):
+        automation.save_open_documents()
+    args = {'dir': str(d), 'name': name, 'plc_name': plc_name, 'templates': _templates(), 'workspace_root': automation._roots()}
 
     def do(how, **more):
         return BRIDGE.call('new_project', dict(args, **more), timeout=300)
@@ -433,72 +436,99 @@ def task_set(task, cycle_ms=None, priority=None, auto_start=None, core=None, cre
 
 
 # ------------------------------------------------------------------ IO
-@c.tool('io_scan', '扫描 IO：target="devices" 扫描本机的 IO 设备（如 EtherCAT 主站网卡），target="boxes" 扫描某个设备下的端子/驱动器并加入工程。需要本机 TwinCAT 处于 Config 模式并接着硬件。',
-        ('target',), params={'target': c.S('devices 或 boxes', enum=('devices', 'boxes')), 'device': PATH},
-        group='automation', readonly=False)
-def io_scan(target, device=None):
-    _need_open()
-    if target == 'devices':
-        r = BRIDGE.call('xml', {'path': 'TIID', 'max': 3000000}, timeout=T_EDIT)
-        root = tcobj.tree(r['xml'])
-        found = [d for d in root.iter() if tcobj.local(d.tag) == 'Device' and any(tcobj.local(p.tag) == 'AddressInfo' for p in d)]
-        items = []
-        for i, d in enumerate(found):
-            row = {'index': i}
-            for ch in d:
-                if len(ch) == 0 and ch.text and ch.text.strip():
-                    row[tcobj.local(ch.tag)] = ch.text.strip()[:120]
-            items.append(row)
-        c.STATE['found_devices'] = [ET.tostring(d, encoding='unicode') for d in found]
-        return {'found': items, 'next': 'io_add_found(index, name) 把其中一个加入工程；没有找到时确认 TwinCAT 在 Config 模式（ads_status）'}
-    if not device:
-        raise c.ToolError('INVALID_ARGS', 'boxes 扫描需要 device（如 TIID^Device 1 (EtherCAT)）')
-    BRIDGE.call('consume', {'path': device, 'xml': '<TreeItem><DeviceDef><ScanBoxes>1</ScanBoxes></DeviceDef></TreeItem>'}, timeout=300)
-    return _modified({'device': device, 'boxes': _children(device, 2)})
-
-
-@c.tool('io_add_found', '把 io_scan(target="devices") 找到的第 index 个设备加入工程。', ('index', 'name'),
-        params={'index': c.I('io_scan 返回的序号', 0, 100), 'name': NAME}, group='automation', readonly=False)
-def io_add_found(index, name):
-    _need_open()
-    found = c.STATE.get('found_devices') or []
-    if index >= len(found):
-        raise c.ToolError('OBJECT_NOT_FOUND', '没有这个序号', '先 io_scan(target="devices")')
-    d = tcobj.tree(found[index])
-    sub = None
-    for tag in ('ItemSubType', 'ItemType', 'DevType', 'Type'):
-        el = next((ch for ch in d if tcobj.local(ch.tag) == tag), None)
-        if el is not None and (el.text or '').strip().isdigit():
-            sub = int(el.text.strip())
-            break
-    addr = next((ch for ch in d if tcobj.local(ch.tag) == 'AddressInfo'), None)
-    if sub is None or addr is None:
-        raise c.ToolError('PARSE_ERROR', '扫描结果中缺少设备类型或地址信息', '用 xae_add_item 手动添加')
-    r = _create({'parent': 'TIID', 'name': name, 'subtype': sub, 'info': ''})
-    path = r.get('path') or 'TIID^' + name
-    BRIDGE.call('consume', {'path': path, 'xml': '<TreeItem><DeviceDef>' + ET.tostring(addr, encoding='unicode') + '</DeviceDef></TreeItem>'},
-                timeout=T_EDIT)
-    r['next'] = f'io_scan(target="boxes", device="{path}") 扫描端子'
-    return _modified(r)
-
-
 @c.tool('io_add', '手动添加 IO：kind="ethercat_master" 在 TIID 下加 EtherCAT 主站；kind="box" 在主站或耦合器下加端子/驱动器（product 为型号，如 EK1100-0000-0017、EL1008-0000-0017）。',
         ('kind', 'name'), params={'kind': c.S('ethercat_master 或 box', enum=('ethercat_master', 'box')), 'name': NAME,
-                                  'parent': PATH, 'product': c.S('box 的型号（ESI 产品代码）', 80),
-                                  'subtype': c.I('覆盖默认子类型（主站 111，EtherCAT 端子 9099）', 0, 100000), 'before': BEFORE},
+                                  'parent': PATH, 'product': c.S('box 的型号：EL7211、EL7211-latest 或带版本的 EL7211-0000-0025；也可写 V2_P1C2B3052_R190000。按型号会自动换用手册里的各种写法，不换版本', 80),
+                                  'adapter': c.S('ethercat_master：绑定哪块网卡（io_adapter 列出的说明、连接名或 GUID）；不给时激活前还要用 io_adapter 绑定', 200),
+                                  'subtype': c.I('覆盖默认子类型（主站 111，端子一般 9099，EL67xx、EL60xx 等通讯端子会自动用自己的类型）', 0, 100000), 'before': BEFORE},
         group='automation', readonly=False)
-def io_add(kind, name, parent=None, product=None, subtype=None, before=None):
+def io_add(kind, name, parent=None, product=None, subtype=None, before=None, adapter=None):
+    if adapter and kind != 'ethercat_master':
+        raise c.ToolError('INVALID_ARGS', 'adapter 只用于 ethercat_master')
     if kind == 'box':
         if not parent or not product:
             raise c.ToolError('INVALID_ARGS', 'box 需要 parent（主站或耦合器路径）和 product（型号）')
-        used = newest(product)
+        tries = box_tries(product, subtype)
     _need_open()
     if kind == 'ethercat_master':
+        from tools import ioscan
+        card = ioscan.choose_adapter(adapter) if adapter else None
         r = _create({'parent': parent or 'TIID', 'name': name, 'subtype': subtype or 111, 'info': '', **at(before)})
+        if card:
+            r['adapter'] = ioscan.bind_adapter(r.get('path') or f'TIID^{name}', card)
+        else:
+            r['next'] = '主站还没有绑定网卡：io_adapter(action="set", path=…, adapter=…)，或接好从站后 io_scan。不绑定时激活会报 Failed to connect to network adapter'
     else:
-        r = _create({'parent': parent, 'name': name, 'subtype': subtype or 9099, 'info': used, **at(before)})
-        r['product'] = used
+        r = add_box({'parent': parent, 'name': name, **at(before)}, product, tries)
+        got, r = r, {k: v for k, v in r.items() if k not in ('used', 'refused')}
+        r['product'] = got['used']['info']
+        if got.get('refused'):
+            r['tried_before'] = [x['info'] for x in got['refused']]
     return _modified(placed(r))
+
+
+# Terminals whose box is not of the general type 9099 (table in the Automation Interface manual, "Creating and handling EtherCAT devices").
+BOX_TYPES = {'EP6002': 9101, 'EL6001': 9101, 'EL6002': 9101, 'EP6001-0002': 9101, 'EP6002-0002': 9101, 'EL6021': 9103, 'EL6022': 9103, 'EL6021-0021': 9103, 'BK1120': 9081, 'ILXB11': 9086,
+             'EL6731': 9093, 'EL6751': 9094, 'EL6752': 9095, 'EL6731-0010': 9096, 'EL6751-0010': 9097, 'EL6752-0010': 9098, 'EL6601': 9100, 'EL6720': 9104, 'EL6631': 9106, 'EL6631-0010': 9107,
+             'EL6632': 9108, 'EL6652-0010': 9109, 'EL6652': 9110}
+
+
+def _type_and_revision(product):
+    """EL7211-0010-0025 -> ('EL7211-0010', 25); EL7211 and EL7211-latest -> ('EL7211', None). Names of other makers stay whole."""
+    p = re.sub(r'(?i)-latest$', '', product.strip())
+    m = re.fullmatch(r'(?i)([A-Z]{2,3}\d{3,4}[A-Z]?)(?:-(\d{4}))?(?:-(\d{4}))?', p)
+    if not m:
+        return p, None
+    return m[1] + ('-' + m[2] if m[2] and m[2] != '0000' else ''), int(m[3]) if m[3] else None
+
+
+def box_tries(product, subtype=None):
+    """Every documented way to name this device, the likeliest first: XAE takes the text form only for revisions it knows,
+    and the form with vendor, product code and revision (V…_P…_R…) for each device whose description is on this computer."""
+    from tools import system
+    typ, rev = _type_and_revision(product)
+    subs = [subtype] if subtype else list(dict.fromkeys([BOX_TYPES.get(typ.upper(), 9099), 9099]))
+    try:
+        rows = [d for d in system.io_catalog(typ, limit=500)['devices'] if d['type'].lower() == typ.lower()]
+    except c.ToolError:
+        rows = []                                           # no descriptions here: XAE decides alone
+    if product.lower().endswith('-latest'):
+        first = [newest(product)]
+    else:
+        first = [product.strip()]
+    codes, texts, long = [], [], len(typ.split('-')) > 1
+    for d in rows:
+        for x in reversed(d['revisions']):
+            n = int(x.lower().replace('#x', ''), 16)
+            codes.append((rev is None or n >> 16 == rev, f'V{d["vendor_id"]:X}_P{_num(d["product"]):08X}_R{n:X}' if d.get('vendor_id') else None))
+            texts.append((rev is None or n >> 16 == rev, f'{typ}-{n >> 16:04d}' if long else f'{typ}-{n & 0xFFFF:04d}-{n >> 16:04d}'))
+    beckhoff = bool(re.fullmatch(r'(?i)[A-Z]{2,3}\d{3,4}[A-Z]?(-\d{4})?', typ))
+    same = [t for ok, t in codes if ok and t]
+    # Never another revision than the one asked for: PDOs can differ.
+    names = [*same[:1], *first] if rows and not beckhoff else [*first, *([typ] if rev is None else []), *[t for ok, t in texts if ok][:4], *same[:4]]
+    return [{'subtype': s, 'info': n} for s in subs for n in dict.fromkeys(names)][:16]
+
+
+def _num(x):
+    return int(x.lower().replace('#x', ''), 16)
+
+
+def add_box(args, product, tries=None):
+    try:
+        return _create({**args, 'tries': tries or box_tries(product)})
+    except c.ToolError as e:
+        if e.code != 'TYPE_UNKNOWN':
+            raise
+        from tools import system
+        typ, rev = _type_and_revision(product)
+        try:
+            rows = [d for d in system.io_catalog(typ, limit=500)['devices'] if d['type'].lower() == typ.lower()]
+            have = [f'{n >> 16:04d}' for d in rows for n in map(_num, d['revisions'])]
+            why = f'本机的设备描述里没有 {typ}' if not rows else f'本机的 {typ} 没有版本 {rev:04d}，有：{"、".join(have)}' if rev is not None and f'{rev:04d}' not in have else f'描述文件里有 {typ}（{rows[0]["file"]}），但 XAE 没有收下'
+        except c.ToolError:
+            why = '本机没有读到设备描述文件夹'
+        e.hint = why + '。处理：① 设备描述（ESI）放进 TwinCAT\\3.1\\Config\\Io\\EtherCAT 后，在 XAE 菜单 TwinCAT → EtherCAT Devices → Reload Device Descriptions；② parent 要是主站、耦合器或它前面的端子；③ 有别的工程用过这个设备时，在那里 xae_export_item 导出 .xti，再 xae_import_item 导入，不经过型号'
+        raise
 
 
 def newest(product):
@@ -515,7 +545,7 @@ def newest(product):
         raise c.ToolError('OBJECT_NOT_FOUND', f'本机的设备描述中没有 {typ}', '用 io_catalog 查看型号；第三方设备的 ESI 文件向厂商取得')
     if len({d['product'] for d in rows}) > 1:
         raise c.ToolError('AMBIGUOUS', f'{typ} 对应多个产品号', '写出完整版本', candidates=rows[:10])
-    return f'{typ if "-" in typ else typ + "-0000"}-{revs[-1] >> 16:04d}'
+    return f'{typ if "-" in typ else typ + f"-{revs[-1] & 0xFFFF:04d}"}-{revs[-1] >> 16:04d}'
 
 
 # ------------------------------------------------------------------ PLCopen
@@ -637,12 +667,16 @@ def static_analysis(plc=None, max_items=200):
     return BRIDGE.call('static_analysis', {'project_path': p['project_path'], 'max': max_items}, timeout=automation.T_BUILD)
 
 
-@c.tool('plc_save_library', '把 PLC 工程另存为库（.library 或 .compiled-library，放在工作副本 _export 中）。install=true 时同时安装到离线机的库仓库（会改变本机库仓库，离线机弹窗确认）。',
+@c.tool('plc_save_library', '把 PLC 工程另存为库（.library 或 .compiled-library，放在工作副本 _export 中）。库必须有标题、版本和公司：工程里没有时用这里给的，都没有就用 PLC 名称、0.1.0.0 和“-”，并写进工程。install=true 时同时安装到离线机的库仓库（会改变本机库仓库，离线机弹窗确认）。',
         ('file_name',), params={'file_name': FNAME, 'install': c.B('同时安装到库仓库，默认 false'), 'plc': c.S('PLC 名称', 63),
-                                'compiled': c.B('存为编译库 .compiled-library（看不到源码），默认 false 存 .library'), 'save_to': SAVE_TO},
+                                'compiled': c.B('存为编译库 .compiled-library（看不到源码），默认 false 存 .library'), 'save_to': SAVE_TO,
+                                'title': c.S('库标题', 120), 'version': c.S('库版本，如 1.0.0.0', 40, pattern=r'\d+(\.\d+){1,3}'), 'company': c.S('公司', 120)},
         group='automation', readonly=False)
-def save_library(file_name, install=False, plc=None, compiled=False, save_to=None):
+def save_library(file_name, install=False, plc=None, compiled=False, save_to=None, title=None, version=None, company=None):
     _need_open()
+    filled = _library_info(_plc_project(plc)['name'], title, version, company)
+    if filled:
+        _need_open()
     name = file_name + ('.compiled-library' if compiled else '.library')
     goal = outside.prepare(save_to, name)
     p = _plc_project(plc)
@@ -652,7 +686,23 @@ def save_library(file_name, install=False, plc=None, compiled=False, save_to=Non
     BRIDGE.call('save_library', {'project_path': p['project_path'], 'file': str(out), 'install': bool(install)}, timeout=automation.T_BUILD)
     if compiled and not out.exists():
         raise c.ToolError('UNSUPPORTED', 'XAE 没有生成 .compiled-library', '请用户在 XAE 中右键 PLC 工程 → Save as library，保存类型选 Compiled library')
-    return dict({'file': fs.rel_of(out) if out.exists() else str(out), 'exists': out.exists(), 'installed': bool(install)}, **outside.deliver(out, goal))
+    return dict({'file': fs.rel_of(out) if out.exists() else str(out), 'exists': out.exists(), 'installed': bool(install), **({'project_info_written': filled} if filled else {})}, **outside.deliver(out, goal))
+
+
+def _library_info(name, title, version, company):
+    """XAE refuses a library without title, version and company ("'Title' not specified"). What is missing is written to the .plcproj."""
+    from tools import system
+    rel = _plcproj_of(name)
+    text, _, info = fs.load(rel, meta=True)
+    want = {}
+    for key, tag, given, default in (('title', 'Title', title, name), ('version', 'ProjectVersion', version, '0.1.0.0'), ('company', 'Company', company, '-')):
+        now = (re.search(rf'<{tag}>([^<]*)</{tag}>', text) or [0, ''])[1].strip()
+        if given and given != now or not now:
+            want[key] = given or default
+    if want:
+        fs.save(rel, system.with_properties(text, want), info)
+        c.touched()
+    return want
 
 
 @c.tool('tc_save_archive', '把 TwinCAT 工程（含其中的 PLC、IO、轴）保存为归档 .tszip，放在工作副本 _export 中。不含方案里的 HMI、Scope 等其它工程；要全部带走用 workspace_export。',
@@ -676,10 +726,10 @@ def export_item(path, file_name, save_to=None):
     return dict({'file': fs.rel_of(out) if out.exists() else str(out), 'exists': out.exists(), 'item': path}, **outside.deliver(out, goal))
 
 
-@c.tool('xae_import_item', '把模板文件导入到工程树：.xti（IO 设备、端子、轴）导入到 parent 下；.tpzip / .plcproj（PLC 工程）导入到 TIPC。文件必须在工作区中。',
-        ('parent', 'file'), params={'parent': PATH, 'file': c.S('workspace/ 下的 .xti / .tpzip / .plcproj'), 'name': NAME},
+@c.tool('xae_import_item', '把模板文件导入到工程树：.xti（IO 设备、端子、轴）导入到 parent 下；.tpzip / .plcproj（PLC 工程）导入到 TIPC。文件必须在工作区中。.xti 里带的变量链接指向原来的工程，导入时默认去掉（否则编译会失败），并列出来，之后用 xae_link 重新链接。',
+        ('parent', 'file'), params={'parent': PATH, 'file': c.S('workspace/ 下的 .xti / .tpzip / .plcproj'), 'name': NAME, 'keep_links': c.B('保留 .xti 里的链接，只用于导回同一个工程，默认 false')},
         group='automation', readonly=False)
-def import_item(parent, file, name=''):
+def import_item(parent, file, name='', keep_links=False):
     _need_open()
     area, path, rel = fs.resolve(file, kinds={'.xti', '.tpzip', '.plcproj'})
     if area != 'workspace':
@@ -687,7 +737,35 @@ def import_item(parent, file, name=''):
     if path.suffix.lower() in ('.tpzip', '.plcproj') and not name:
         raise c.ToolError('INVALID_ARGS', '导入 PLC 工程需要 name')
     _keep()
-    return _modified(BRIDGE.call('import_child', {'parent': parent, 'file': str(path), 'name': name or ''}, timeout=T_OPEN))
+    dropped, use = [], path
+    if path.suffix.lower() == '.xti' and not keep_links:
+        text, _, info = fs.load(rel, meta=True)
+        plain, dropped = without_links(text)
+        if dropped is not None and plain != text:
+            use = _export_dir() / f'_import_{uuid.uuid4().hex[:8]}.xti'
+            use.write_bytes((b'\xef\xbb\xbf' if info.get('bom') else b'') + plain.replace('\r\n', '\n').replace('\n', '\r\n').encode('utf-8'))
+    try:
+        r = BRIDGE.call('import_child', {'parent': parent, 'file': str(use), 'name': name or path.stem if use != path else name or ''}, timeout=T_OPEN)
+    finally:
+        if use != path:
+            use.unlink(missing_ok=True)
+    r['imported'] = rel
+    if dropped:
+        r['links_not_imported'] = dropped[:100]
+        r['next'] = '这些链接指向原来的工程，没有导入；需要时用 xae_link 或 xae_batch 重新链接'
+    return _modified(r)
+
+
+def without_links(text):
+    """(text of an .xti without its <Mappings>, the links that were in it)"""
+    rows = []
+
+    def drop(m):
+        for o in re.finditer(r'<OwnerA\b[^>]*Name="([^"]*)"[^>]*>(.*?)</OwnerA>', m[0], re.S):
+            for b in re.finditer(r'<OwnerB\b[^>]*Name="([^"]*)"[^>]*>(.*?)</OwnerB>', o[2], re.S):
+                rows.extend({'a': f'{o[1]}^{x}', 'b': f'{b[1]}^{y}'} for x, y in re.findall(r'<Link\b[^>]*VarA="([^"]*)"[^>]*VarB="([^"]*)"', b[2]))
+        return ''
+    return re.sub(r'[ \t]*<Mappings\b(?:[^>]*/>|.*?</Mappings>)[ \t]*\r?\n?', drop, text, flags=re.S), rows
 
 
 def _lib_rows(refs):

@@ -631,6 +631,22 @@ def _find_var(plc, member, side):
     return next((f'{path}^{n}' for path, ns in _images(plc) if path.lower().endswith(side.lower()) for n in ns if n.lower() == member.lower()), None)
 
 
+def _find_vars(plc, wanted):
+    """{(member, side): full path or None}, asked in one request instead of one for each variable."""
+    inst = f'TIPC^{plc["name"]}^{plc["name"]} Instance'
+    names = list(dict.fromkeys([*mapping.tasks(), 'PlcTask']))
+    hit = {}
+    for n in range(0, len(wanted), 100):
+        hit.update(mapping.exists([f'{inst}^{t} {side}^{m}' for m, side in wanted[n:n + 100] for t in names]))
+    out = {(m, side): next((hit[p] for t in names for p in [f'{inst}^{t} {side}^{m}'] if hit[p]), None) for m, side in wanted}
+    if not all(out.values()):                              # listed once, and only when something was not found by its path
+        if not mapping.exists([inst])[inst]:
+            raise c.ToolError('OBJECT_NOT_FOUND', f'没有找到 {inst}', 'PLC 工程要先 xae_build 编译一次，链接用的变量才会出现')
+        seen = {(n.lower(), path.rsplit(' ', 1)[-1].lower()): f'{path}^{n}' for path, ns in reversed(_images(plc)) for n in ns}
+        out = {(m, side): p or seen.get((m.lower(), side.lower())) for (m, side), p in out.items()}
+    return out
+
+
 def _images(plc):
     """[(path of the process image, names)] of a PLC instance."""
     inst = f'TIPC^{plc["name"]}^{plc["name"]} Instance'
@@ -642,7 +658,7 @@ def _images(plc):
 
 @c.tool('nc_axis_link', '把一根 NC 轴接好：轴 ↔ PLC 的 AXIS_REF 变量（两个方向各一条链接），以及轴 ↔ EtherCAT 驱动器。写完读回映射逐条核对。只给 axis 时只查看这根轴现在的链接。PLC 要先编译过，变量才会出现。', ('axis',),
         params={'axis': c.S('NC 轴名，如 Axis 1，或完整路径 TINC^NC-Task 1 SAF^Axes^Axis 1', 300), 'plc_variable': c.S('PLC 中的 AXIS_REF 变量，如 GVL_Axis.stAxis1', 240, pattern=r'[A-Za-z_]\w*(\.\w+|\[\d+\])+'),
-                'drive': c.S('驱动器的 IO 路径，如 TIID^Device 1 (EtherCAT)^Drive 1 (EL7211)；CiA402 伺服给驱动器盒子的路径', 400), 'drive_type': c.S('CiA402（CoE）驱动器给 CANopen-DS402，其他省略', enum=('CANopen-DS402',)),
+                'drive': c.S('驱动器的 IO 路径，如 TIID^Device 1 (EtherCAT)^Drive 1 (EL7211)；CiA402 伺服给驱动器盒子的路径', 400), 'drive_type': c.S('CiA402（CoE）驱动器给 CANopen-DS402，倍福 AX5000（SoE）给 Sercos，其他省略', enum=('CANopen-DS402', 'Sercos')),
                 'channel': c.I('多轴驱动器的通道，从 0 开始', 0, 15), 'plc': c.S('PLC 名称，只有一个时可省略', 63)}, group='automation', readonly=False)
 def nc_axis_link(axis, plc_variable=None, drive=None, drive_type=None, channel=None, plc=None):
     eng._need_open()
@@ -719,9 +735,10 @@ def nc_axis_link(axis, plc_variable=None, drive=None, drive_type=None, channel=N
 # ------------------------------------------------------------------ everything in one call
 DRIVE_TEXT = '驱动器：io 里新建的名称，或已有盒子的完整路径 TIID^…'
 AXIS = c.O({'name': c.S('NC 轴名，默认 Axis 1、Axis 2…', 80, pattern=r'[^\^<>]+'), 'drive': c.S(DRIVE_TEXT, 400),
-            'drive_type': c.S('CiA402（CoE）驱动器给 CANopen-DS402；倍福 AX5000 等 SoE 不给', enum=('CANopen-DS402',)), 'channel': c.I('多轴驱动器的通道，从 0 开始', 0, 15),
+            'drive_type': c.S('CiA402（CoE）驱动器给 CANopen-DS402；倍福 AX5000（SoE）给 Sercos；给了 motor 时自动识别', enum=('CANopen-DS402', 'Sercos')), 'channel': c.I('多轴驱动器的通道，从 0 开始', 0, 15),
             'settings': c.A(c.O({'node': c.S('轴下面的子节点，如 Enc；轴本身给空字符串', 200, min_len=0), 'values': c.O({}, (), '元素路径: 新值，同 xae_set_values', extra=True)}, ('node', 'values')),
-                            '轴参数，数值来自电机和驱动器手册；元素名先用 xae_item_xml 看', 10)}, ())
+                            '轴参数，数值来自电机和驱动器手册；元素名先用 xae_item_xml 看', 10),
+            'motor': c.O({}, (), '电机和减速机数据，字段同 drive_setup 的 motor。给了就自动识别驱动器类型，算标度和速度并写入、读回', extra=True)}, ())
 BOX = c.O({'name': c.S('盒子名称', 80, pattern=r'[^\^<>]+'), 'product': c.S('型号，如 AX8206-latest（用本机设备描述中的最新版本）', 80), 'parent': c.S('上级：前面 io 里的名称或完整路径；省略时挂在主站下', 400)}, ('name', 'product'))
 
 
@@ -788,6 +805,14 @@ def _io_plan(io, master, axes):
     return rows, drives
 
 
+def _motor(drive, a, box, axis, var):
+    kind = {'CANopen-DS402': 'CiA402', 'Sercos': 'SoE'}.get(a.get('drive_type'))
+    r = drive.configure(axis, a['motor'], drive.calc(a['motor']), box, a.get('channel') or 0, var, None, kind, None, False)
+    if r['result'] == 'PARTIAL':
+        raise c.ToolError('NOT_APPLIED', f'{a["name"]} 的驱动器没有配好：' + '；'.join(r['problems'][:5]), '按 problems 处理后再调用', setup=r)
+    return {'axis': axis, 'plc': var, 'drive': box, **{k: r[k] for k in ('kind', 'mode', 'calculation', 'todo', 'warnings', 'on_site')}, 'written': len(r['written'])}
+
+
 def _has(parent, name):
     return bool(mapping.exists([parent + '^' + name])[parent + '^' + name]) or any(k['name'].lower() == name.lower() for k in eng._children(parent) or [])
 
@@ -819,6 +844,7 @@ def motion_project(name=None, project=None, axes=None, io=None, master='EtherCAT
 
 
 def _motion_project(name, project, axes, io, master, parts, cycle_ms, overwrite, start_at):
+    from tools import drive
     if bool(name) == bool(project):
         raise c.ToolError('INVALID_ARGS', 'name 和 project 给一个', '新工程给 name，已有工作副本给 project')
     if project and not project.lower().endswith('.sln'):
@@ -836,6 +862,13 @@ def _motion_project(name, project, axes, io, master, parts, cycle_ms, overwrite,
         a.setdefault('name', f'Axis {i}')
         if not a.get('drive') and (a.get('drive_type') or a.get('channel') is not None):
             raise c.ToolError('INVALID_ARGS', f'{a["name"]}：drive_type 和 channel 要和 drive 一起给')
+        if a.get('motor') is not None:
+            if not a.get('drive'):
+                raise c.ToolError('INVALID_ARGS', f'{a["name"]}：motor 要和 drive 一起给')
+            wrong = c.validate(c.O(drive.MOTOR, ()), a['motor'], a['name'] + ' 的 motor')
+            if wrong:
+                raise c.ToolError('INVALID_ARGS', wrong)
+            drive.calc(a['motor'])                        # a missing or impossible number ends it before anything is made
     if len({a['name'].lower() for a in axes}) != len(axes):
         raise c.ToolError('INVALID_ARGS', '轴名重复')
     boxes, drives = _io_plan(io or [], master, axes)
@@ -942,7 +975,7 @@ def _motion_project(name, project, axes, io, master, parts, cycle_ms, overwrite,
         got, fixed = pages.ensure_dialogs(pp), pages.repair_pages(pp)
         return {**({'added': got} if got else {'kept': 'VisuDialogs'}), **({'repaired': fixed} if fixed else {})}
     if not parts or 'visu' in parts:
-        step('画面对话框库、中文字体、灯样式', dialogs)
+        step('画面对话框库、中文显示、灯样式', dialogs)
 
     def load():
         automation.ensure_started(want=str(fs.resolve(sln)[1]), explicit=True)
@@ -974,15 +1007,18 @@ def _motion_project(name, project, axes, io, master, parts, cycle_ms, overwrite,
     def bind():
         have = {k['name'].lower(): f'TINC^{t["name"]}^Axes^{k["name"]}' for t in eng._children('TINC') or [] for k in eng._children(f'TINC^{t["name"]}^Axes') or []}
         rows = []
-        for i, (a, drive) in enumerate(zip(axes, drives), 1):
+        for i, (a, box) in enumerate(zip(axes, drives), 1):
             paths[i] = have.get(a['name'].lower()) or eng.nc_add_axis(a['name'])['axis_path']
-            now = nc_axis_link(paths[i])['drive_links'] if drive else []
-            linked = any(x.lower().startswith(drive.lower() + '^') for q in now for x in q.values())       # do not link the same drive twice
-            more = {'drive': drive, **{k: a[k] for k in ('drive_type', 'channel') if a.get(k) is not None}} if drive and not linked else {}
+            if a.get('motor') is not None:
+                rows.append(_motor(drive, a, box, paths[i], f'GVL_Axis.stAxis{i}'))
+                continue
+            now = nc_axis_link(paths[i])['drive_links'] if box else []
+            linked = any(x.lower().startswith(box.lower() + '^') for q in now for x in q.values())       # do not link the same drive twice
+            more = {'drive': box, **{k: a[k] for k in ('drive_type', 'channel') if a.get(k) is not None}} if box and not linked else {}
             r = nc_axis_link(paths[i], plc_variable=f'GVL_Axis.stAxis{i}', **more)
             if r['result'] != 'LINKED':
                 raise c.ToolError('NOT_LINKED', f'{a["name"]} 没有接上：' + '、'.join(r['not_linked']), r.get('drive_note', ''), link=r)
-            rows.append({'axis': paths[i], 'plc': f'GVL_Axis.stAxis{i}', 'drive': drive or '仿真轴', 'drive_links': len(r['drive_links'])})
+            rows.append({'axis': paths[i], 'plc': f'GVL_Axis.stAxis{i}', 'drive': box or '仿真轴', 'drive_links': len(r['drive_links'])})
         return rows
     if nc and begin <= 3:
         step('新建 NC 轴并绑定', bind)
@@ -1032,13 +1068,14 @@ def _motion_project(name, project, axes, io, master, parts, cycle_ms, overwrite,
     step('读回链接并保存', readback)
 
     todo = [f'{a["name"]} 是仿真轴：接实际电机时给 drive 再调用一次' for a, d in zip(axes, drives) if not d]
-    todo += [f'{a["name"]} 的每圈单位、脉冲数、最大速度、软限位、跟随误差上限还是默认值：按手册用 settings 写入' for a in axes if not a.get('settings')]
+    todo += [f'{a["name"]} 的每圈单位、脉冲数、最大速度、软限位、跟随误差上限还是默认值：按手册用 settings 写入' for a in axes if not a.get('settings') and not a.get('motor')]
+    todo += [r['axis'].split('^')[-1] + '：' + t for s in step.rows if s['step'] == '新建 NC 轴并绑定' for r in s['detail'] for t in r.get('todo', ())]
     todo += ['由现场工程师核对 PDO 映射和限值后激活、登录、使能', '在 Scope View 中打开 Scope 文件夹里的文件，手动开始记录']
     if with_visu:
         todo.append('TargetVisu 运行时需要 TF1800 许可证')
-        u = pages.unicode_state(pages.Ctx(pp))
-        if not (u['manager_on'] and u['define']):
-            todo.append('画面中文要正常显示：' + pages.UNICODE_HELP)
+        x = pages.Ctx(pp)
+        if not pages.unicode_state(x)['on'] and pages.wide_files(x):
+            todo.append('画面中文激活后会乱码：' + pages.UNICODE_FIX)
     real = automation.BRIDGE_IS_REAL()
     return {'result': 'DONE', 'project': sln, 'seconds': round(time.monotonic() - t0, 1), 'steps': step.rows, 'evidence': 'NATIVE_XAE' if real else 'MOCK',
             **({'preview': pages.visu_preview(pp)} if with_visu else {}), **({'note': made['note']} if made.get('note') else {}),

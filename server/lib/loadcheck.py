@@ -7,6 +7,7 @@ from lib import fs, plcproj, tcobj
 
 L = tcobj.local
 XML = {'.tcpou', '.tcdut', '.tcgvl', '.tcio', '.tcvis', '.tcvmo', '.tctto', '.tcgtlo', '.tctlo', '.tcipo', '.tcrmo', '.tcimo'}
+PROJECT = XML | {'.tsproj', '.xti', '.plcproj', '.tcitf'}
 KEPT = fs.TYPES | {'.xti', '.tctto', '.tcvmo', '.tcgtlo', '.tctlo', '.tcvis'}
 
 
@@ -21,10 +22,37 @@ def _xml(path):
     if re.search(rb'(?m)^(<{7} |>{7} )', data):
         return '文件里有未处理的合并冲突标记'
     try:
-        tcobj.tree(data.decode('utf-8-sig'))
-    except (c.ToolError, UnicodeDecodeError) as e:
+        tcobj.tree(fs.decode(data)[0])
+    except (c.ToolError, UnicodeError) as e:
         return '不是有效的 XML：' + (getattr(e, 'error', None) or str(e))[:160]
     return None
+
+
+def repair(sln):
+    """Turns the project files that XAE saved in the code page of Windows back into UTF-8. XAE must be about to load them, or must
+    have let go of them. -> their names. A file whose text cannot be recovered is left as it is; check() then names it."""
+    _, path, _ = fs.resolve(sln)
+    done = []
+    for p in _files(path.parent):
+        if p.suffix.lower() not in PROJECT:
+            continue
+        try:
+            data = p.read_bytes()
+            if fs.is_utf8(data):
+                continue
+            text, info = fs.decode(data)
+        except (OSError, UnicodeError):
+            continue
+        rel = fs.rel_of(str(p))
+        fs.write(p, rel, text.encode('utf-8'), 'structure')
+        done.append(rel)
+        c.log(f'{p.name} 被 XAE 存成了 {info["was"]}，已转回 UTF-8')
+    return done
+
+
+def foreign(sln):
+    """Files that are not UTF-8 at the moment."""
+    return [fs.rel_of(str(p)) for p in _files(fs.resolve(sln)[1].parent) if p.suffix.lower() in PROJECT and not fs.is_utf8(p.read_bytes())]
 
 
 def check(sln):
@@ -51,7 +79,7 @@ def check(sln):
         if why:
             add(ts, why, True)
             continue
-        for m in re.finditer(r'PrjFilePath="([^"]+)"', ts.read_text(encoding='utf-8-sig')):
+        for m in re.finditer(r'PrjFilePath="([^"]+)"', fs.text_of(ts)):
             pp = ts.parent / m[1].replace('\\', '/')
             if not pp.is_file():
                 add(pp, '文件不存在', True)
@@ -61,7 +89,7 @@ def check(sln):
                 add(pp, why, True)
                 continue
             seen = set()
-            for i in plcproj.info(pp.read_text(encoding='utf-8-sig'))['compiles']:
+            for i in plcproj.info(fs.text_of(pp))['compiles']:
                 f = pp.parent / i['include'].replace('\\', '/')
                 if i['include'].lower() in seen:
                     add(pp, '同一个文件登记了两次：' + i['include'], False)
@@ -102,8 +130,8 @@ def newest(sln):
 
 
 def _files(root):
-    for f in root.rglob('*'):
-        if (f.suffix.lower() in KEPT or f.suffix.lower() == '.sln') and f.is_file() and not any(p.startswith(('_', '.')) for p in f.relative_to(root).parts[:-1]):
+    for f in fs.walk(root):
+        if (f.suffix.lower() in KEPT or f.suffix.lower() == '.sln') and not any(p.startswith(('_', '.')) for p in f.relative_to(root).parts[:-1]):
             yield f
 
 

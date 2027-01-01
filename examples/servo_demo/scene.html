@@ -1,0 +1,44 @@
+<!doctype html><meta charset=utf-8><style>
+*{box-sizing:border-box;margin:0}body{width:1280px;height:880px;background:#e9ebee;font-family:"WenQuanYi Zen Hei",Arial,sans-serif;color:#1f2933;overflow:hidden;position:relative}
+#top{position:absolute;left:24px;right:24px;top:14px;display:flex;justify-content:space-between;align-items:baseline}
+#cap{font-size:22px;font-weight:600}#clk{font-size:17px;color:#52606d;font-variant-numeric:tabular-nums}
+#arm{position:absolute;left:24px;top:52px;width:600px;height:446px;border-radius:12px;overflow:hidden}
+#note{position:absolute;left:40px;top:470px;font-size:13px;color:#52606d}#plots{position:absolute;left:640px;top:52px;width:616px;height:446px}
+.p{position:absolute;left:0;width:616px;height:217px;background:#fff;border-radius:12px}
+#hmi{position:absolute;left:24px;top:512px;width:1232px;height:356px;background:#fff;border-radius:12px;overflow:hidden}
+</style><div id=top><div id=cap></div><div id=clk></div></div><div id=arm></div><div id=note></div><div id=plots><svg class=p id=p1 style="top:0"></svg><svg class=p id=p2 style="top:229px"></svg></div><div id=hmi></div>
+<script type=importmap>{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type=module>
+import * as T from 'three'; import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'; import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+const D=await (await fetch('data.json')).json(), C=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17'],EN=location.search=='?en';
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setPixelRatio(1.5);r.setSize(600,446);r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=.95;arm.appendChild(r.domElement);
+const s=new T.Scene();s.background=new T.Color('#c9cdd2');const pm=new T.PMREMGenerator(r);s.environment=pm.fromScene(new RoomEnvironment(),.04).texture;s.environmentIntensity=.55;
+const cam=new T.PerspectiveCamera(30,600/446,.1,50);cam.position.set(4.6,2.7,4.9);cam.lookAt(.1,1.12,0);
+const L=new T.DirectionalLight('#fff',2.6);L.position.set(3,6,3);L.castShadow=true;L.shadow.mapSize.set(1024,1024);Object.assign(L.shadow.camera,{left:-3,right:3,top:3,bottom:-3});L.shadow.radius=5;s.add(L);
+const fl=new T.Mesh(new T.CircleGeometry(9,64),new T.MeshStandardMaterial({color:'#c4c8ce',roughness:.9}));fl.rotation.x=-Math.PI/2;fl.receiveShadow=true;s.add(fl);
+const M=(c,m=.15,q=.42)=>new T.MeshStandardMaterial({color:c,metalness:m,roughness:q}),body=M('#f0722a'),dark=M('#2b3036',.5,.4),steel=M('#c8ccd2',.95,.25),red=M('#d32f2f');
+const mk=(g,m,p,rot)=>{const o=new T.Mesh(g,m);o.castShadow=o.receiveShadow=true;if(rot)o.rotation.set(...rot);p.add(o);return o};
+const cyl=(a,b,h)=>new T.CylinderGeometry(a,b,h,48),H=Math.PI/2;
+const J=[],grp=(p,x,y,z)=>{const g=new T.Group();g.position.set(x,y,z);p.add(g);return g};
+mk(cyl(.42,.48,.12),dark,s).position.y=.06;mk(cyl(.33,.36,.22),body,s).position.y=.23;
+const a=grp(s,0,.34,0);J[0]=a;mk(cyl(.3,.32,.1),steel,a).position.y=.05;mk(new RoundedBoxGeometry(.42,.42,.4,5,.08),body,a).position.set(0,.3,0);
+const b=grp(a,.08,.42,0);J[1]=b;mk(cyl(.2,.2,.52),dark,b,[H,0,0]);mk(cyl(.13,.13,.56),steel,b,[H,0,0]);mk(new RoundedBoxGeometry(.24,.96,.2,5,.08),body,b).position.y=.45;
+const d=grp(b,0,.92,0);J[2]=d;mk(cyl(.16,.16,.42),dark,d,[H,0,0]);mk(cyl(.1,.1,.46),steel,d,[H,0,0]);mk(new RoundedBoxGeometry(.4,.26,.24,5,.08),body,d).position.set(.1,.04,0);
+const e=grp(d,.3,.04,0);J[3]=e;mk(cyl(.085,.115,.58),body,e,[0,0,-H]).position.x=.28;mk(cyl(.118,.118,.05),steel,e,[0,0,-H]);
+const f=grp(e,.62,0,0);J[4]=f;mk(cyl(.09,.09,.24),dark,f,[H,0,0]);mk(new RoundedBoxGeometry(.2,.15,.15,4,.05),body,f).position.x=.07;
+const g=grp(f,.18,0,0);J[5]=g;mk(cyl(.075,.075,.05),steel,g,[0,0,-H]).position.x=.02;mk(new RoundedBoxGeometry(.06,.07,.26,3,.02),dark,g).position.x=.07;for(const z of[-.1,.1])mk(new RoundedBoxGeometry(.16,.05,.035,3,.01),steel,g).position.set(.17,0,z);
+const ax=['y','z','z','x','z','x'],sg=[1,-1,-1,1,-1,1];
+const hubs=[a.children[0],b.children[0],d.children[0],e.children[1],f.children[0],g.children[0]],hm=hubs.map(h=>h.material);
+const path=(k,x0,x1,y0,y1,w,now)=>{let p='';for(const q of D.rows){if(q[0]>now)break;const X=w.l+(q[0]/13000)*w.w,Y=w.t+w.h*(1-(q[k]-y0)/(y1-y0));p+=(p?'L':'M')+X.toFixed(1)+' '+Math.max(w.t,Math.min(w.t+w.h,Y)).toFixed(1)}return p};
+function plot(el,title,off,list,y0,y1,ticks,now){const w={l:52,t:40,w:500,h:146};let o=`<text x=16 y=25 font-size=15 font-weight=600 fill=#1f2933>${title}</text>`;
+ for(const t of ticks){const Y=w.t+w.h*(1-(t-y0)/(y1-y0));o+=`<line x1=${w.l} x2=${w.l+w.w} y1=${Y} y2=${Y} stroke=#e4e7eb /><text x=${w.l-8} y=${Y+4} font-size=12 text-anchor=end fill=#616e7c>${t}</text>`}
+ for(let t=0;t<=12;t+=2)o+=`<text x=${w.l+t/13*w.w} y=205 font-size=12 text-anchor=middle fill=#616e7c>${t} s</text>`;
+ list.forEach((i,n)=>{o+=`<path d="${path(1+i*4+off,0,0,y0,y1,w,now)}" fill=none stroke=${C[i]} stroke-width=2 stroke-linejoin=round />`;o+=`<rect x=566 y=${44+n*23} width=12 height=4 rx=2 fill=${C[i]} /><text x=584 y=${51+n*23} font-size=13 fill=#3e4c59>J${i+1}</text>`});
+ const X=w.l+now/13000*w.w;o+=`<line x1=${X} x2=${X} y1=${w.t} y2=${w.t+w.h} stroke=#9aa5b1 />`;el.innerHTML=o}
+note.textContent=EN?'Illustration, moved by the simulated joint positions':'示意模型，由模拟器算出的关节位置驱动';window.N=D.frames.length;
+window.draw=n=>{const F=D.frames[n];F.q.forEach((v,i)=>{J[i].rotation[ax[i]]=sg[i]*v*Math.PI/180;hubs[i].material=F.trip[i]?red:hm[i]});r.render(s,cam);
+ cap.textContent=EN?F.en:F.cap;clk.textContent=(EN?'Simulated time ':'仿真时间 ')+(F.t/1000).toFixed(1)+' s';
+ plot(p1,EN?'Actual position (°)':'实际位置（°）',1,[0,1,2,3,4],-100,100,[-100,-50,0,50,100],F.t);plot(p2,EN?'Actual velocity (°/s)':'实际速度（°/s）',3,[0,1,2,3,4,5],-150,400,[-100,0,100,200,300,400],F.t);
+ hmi.innerHTML=`<svg width=1232 height=356 viewBox="0 0 1280 370" font-family="Arial, WenQuanYi Zen Hei">${F.svg}</svg>`};
+draw(0);window.ready=1;
+</script>

@@ -2,7 +2,7 @@
 import json, os, sys, threading, time
 from pathlib import Path
 import common as c
-from lib import crash, ads, autofix, diag, fs, jobs, offline, stsim, winobs, xae_bridge
+from lib import sessions as ai, crash, ads, autofix, diag, fs, jobs, offline, stsim, winobs, xae_bridge
 from tools import automation, engineering, repair
 
 FAULTS = []          # rows of the fault table, written to TCMCP_FAULT_REPORT when set
@@ -50,10 +50,13 @@ class Kit:
         for n in ('jobs.json', 'xae_health.json'):
             for f in (c.output_dir() / 'state').glob(n):
                 f.unlink()
-        crash._seen.clear(); automation.LAST.clear()
+        automation.LAST.clear()
         c.STATE.update(xae_crashed=None, load_failed=None)
         c.LEVEL, c.CONTROL = level, False
         self.desk.shown.clear()
+        self.desk.codes.clear()
+        ai.reset()
+        c.CHANGED.clear()
 
     def restart_service(self):
         """The service stops and starts; XAE stays as it is."""
@@ -189,7 +192,7 @@ def verdicts(k):
     k.ok(V({'items': [], 'output': ''})[0] == 'UNKNOWN', 'an empty error list alone is not success')
     k.ok(V({'items': [], 'output': out(0, 0, 0, 1)})[0] == 'NOT_RUN', 'skipped target is NOT_RUN')
     k.ok(V({'items': [E], 'output': out(0, 1, 0, 0)})[0] == 'FAILED', 'failed')
-    k.ok(V({'items': [dict(E, line=9)], 'before': {'items': [E]}, 'output': out(1, 0, 0, 0)})[0] == 'UNKNOWN', 'old error entries are not blamed on this build')
+    k.ok(V({'items': [dict(E, line=9)], 'before': {'items': [E]}, 'output': out(1, 0, 0, 0)})[0] == 'SUCCESS' and V({'items': [E], 'before': {'items': [E]}, 'output': out(0, 0, 1, 0)})[0] == 'UNKNOWN', 'old error entries are not blamed on this build')
     k.fresh()
     sln, plc = k.copy('J1')
     k.call('xae_open', solution=sln)
@@ -392,8 +395,8 @@ def faults(k):
     before = code(plc + FB)
     r = k.call('plc_autofix', project=sln)
     k.clear_fault()
-    k.ok(r['status'] == 'UNKNOWN' and code(plc + FB) == before, '4 stale error entries: UNKNOWN, nothing changed')
-    row(4, '错误列表残留旧错误', '编译输出成功，但列表仍有编译前的条目', '结论 UNKNOWN，不据此改代码', r['reason'], '停止，未改代码', r['status'])
+    k.ok(r['status'] == 'CLEAN' and code(plc + FB) == before, '4 stale error entries: the build proves success, nothing changed')
+    row(4, '错误列表残留旧错误', '编译输出成功，但列表仍有编译前的条目', '编译成功即成功，旧条目单独列出，不据此改代码', str(r.get('reason') or '旧条目不计入结论'), '未改代码', r['status'])
 
     k.fault('skip')
     r = k.call('plc_autofix', project=sln)

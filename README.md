@@ -10,15 +10,53 @@ An MCP server and Agent Skill that let AI agents read, edit, test and build Twin
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-2E86AB)
-![Tools](https://img.shields.io/badge/MCP_tools-178-E4572E)
-![Checks](https://img.shields.io/badge/self--checks-1822_passed_(simulated)-F3A712)
+![Tools](https://img.shields.io/badge/MCP_tools-194-E4572E)
+![Functions](https://img.shields.io/badge/functions-574-8E44AD)
+![Checks](https://img.shields.io/badge/self--checks-2190_passed_(simulated)-F3A712)
 ![License](https://img.shields.io/badge/license-MIT-4CAF50)
+
+<img src="docs/images/demo_servo.webp" alt="离线模拟运行：6 轴伺服工程的机械臂、曲线和操作画面" width="100%">
+
+**一次生成的 6 轴 CiA402 伺服工程**：29 个程序对象、9 个操作画面、11 个测试。<br>动图是它在离线模拟器里运行 13 秒：使能、六轴定位、切换到速度模式、J5 故障切断、复位回零。
+
+</div>
+
+> **动图怎么来的**：位置、速度、状态和切断原因由工程里的 ST 代码和自带的仿真电机逐周期算出，**不是 XAE 截图，也没有接真实电机**。机械臂只是示意。你可以用 [`examples/servo_demo`](examples/servo_demo) 自己重跑一遍，不需要装 TwinCAT。
+
+## 有多少工具和功能
+
+| | 数量 | 说明 |
+|---|:---:|---|
+| **MCP 工具** | 194 | AI 能直接调用的命令，见 [工具清单](docs/工具清单.md) |
+| **PLC / TwinCAT 功能** | 574 | 按倍福文档逐项列出 1028 项，其中 574 项有工具能处理，另有 111 项只能做一部分，见 [功能总清单](docs/PLC和TwinCAT功能总清单.xlsx) |
+| **可查询的库条目** | 11240 | 倍福库里的功能块、函数和类型，能查名称和所在的库 |
+
+## 一句话生成
+
+> 做一个 6 轴 CiA402 伺服工程，支持 CSP、CSV、CST，带操作画面，先用仿真电机
+
+AI 一次调用：
+
+```json
+{"tool": "servo_project", "arguments": {
+  "name": "Arm6", "scan": false, "simulate": 6, "modes": ["CSP", "CSV", "CST"],
+  "axes": [{"name": "J1 底座"}, {"name": "J2 大臂"}, {"name": "J3 小臂"},
+           {"name": "J4 前臂"}, {"name": "J5 手腕"}, {"name": "J6 法兰"}]
+}}
+```
+
+| 结果（离线环境） | |
+|---|---|
+| 程序对象 | 29 个：状态机、仿真电机、SDO 读写、全局变量 |
+| 操作画面 | 9 个，共 1036 个控件，检查 0 个错误 |
+| 示波器文件 | 6 个，每根轴一个 |
+| 自带测试 | 11 个全部通过 |
+
+## 更多生成的画面
 
 <img src="docs/images/visu_axis.webp" alt="自动生成的 NC 轴操作画面" width="100%">
 
-**一次调用生成的电机控制工程**：两根轴、28 个程序对象、9 个操作画面。<br>上图是其中一个画面的离线预览，由 `visu_preview` 直接画出，外观以 XAE 为准。
-
-</div>
+`motion_project` 生成的 NC 轴画面，由 `visu_preview` 直接画出，外观以 XAE 为准。
 
 ## 功能一览
 
@@ -37,8 +75,11 @@ An MCP server and Agent Skill that let AI agents read, edit, test and build Twin
 | **交付检查** | 版本、缺文件、绝对路径、仿真开关、点表、在线变更的影响 | 可保存一份基准，换电脑后再比较 |
 | **I/O 与总线** | EtherCAT、CANopen、PROFINET、PROFIBUS | 一次批量执行最多 200 步，先检查再执行 |
 | **工程配置** | 任务周期、NC 轴、变量链接、库 | 链接后读回核对；变量映射可导出、比较、恢复 |
-| **C++ 模块** | 读写源码、增加输入输出、编译 | 编译错误对应到文件和行号；自动生成的代码段受保护 |
-| **运行监视** | 读变量、采样、条件触发记录、Scope 录制和导出、EtherCAT 状态 | 只读；写变量、下载、启停默认关闭 |
+| **C++ 模块** | 新建模块、读写源码、增加输入输出、编译、建实例 | 编译错误对应到文件和行号。新建和编译需要完整的 Visual Studio，单独的 TcXaeShell 不行；缺什么会先列出来 |
+| **伺服工程** | 扫描 IO、识别 CiA402 驱动器、补齐 PDO、绑定到 NC 轴或 PLC、CSP / CSV / CST、SDO 读写、画面 | `servo_project` 一次生成；没有硬件时先用仿真电机跑 |
+| **在现有工程上改** | 直接改你打开的工程，不复制副本 | 第一次在桌面确认，并先备份整个工程 |
+| **传文件** | 把 AI 电脑上的记录、归档、`.xti`、`.tcscopex` 传到 TwinCAT 电脑 | 一次性地址，核对 SHA-256，不覆盖，不收程序和脚本 |
+| **运行监视** | 读变量、采样、条件触发记录、Scope 录制和导出、EtherCAT 和驱动器状态 | 只读；写变量、激活、启停默认关闭 |
 | **XAE 崩溃恢复** | XAE 崩溃时自动重开并接着做；归类崩溃记录、读转储 | 连续两次就停，不无限重启；只替换服务自己启动、没有未保存内容的 XAE。处理步骤见 [XAE崩溃处理](docs/XAE崩溃处理.md) |
 | **长任务** | 排队、断线找回、取消 | 用同一个编号找回结果，不重复执行 |
 
@@ -96,7 +137,7 @@ git clone https://github.com/ExistofYan/twincat-mcp.git
 cd twincat-mcp
 .\selftest.bat      # 模拟自检，不打开 XAE
 .\diagnose.bat      # 只读检查本机环境
-.\start_local.bat   # 启动本机服务
+.\start.bat         # 启动服务：第一次选本机或局域网，以后双击直接启动
 ```
 
 启动后会在 `output/` 生成客户端配置，把其中的 `twincat` 一项合并到你的 `mcp.json`：
@@ -119,13 +160,13 @@ cd twincat-mcp
 | L1 | 工程分析，在副本里改代码 | 本机开，局域网需选择 |
 | L2 | XAE 编译与组态 | 本机开，局域网需选择 |
 | L3 | 只读监视 | 本机开，局域网需选择 |
-| L4 | 激活、下载、写变量、启停 | **关**，开启后每次操作仍要在桌面确认 |
+| L4 | 激活、下载、写变量、启停 | **关**，每次启动输入 `CONTROL` 才开放，会让轴动起来的操作仍要在桌面确认 |
 
 ## 测试状态
 
 | 检查 | 结果 |
 |---|---|
-| 自检 1822 项（XAE 和 ADS 是**模拟**的） | 全部通过 |
+| 自检 2190 项（XAE 和 ADS 是**模拟**的） | 全部通过 |
 | 300 道工程题（工程副本、离线仿真和合成数据） | 全部跑通，其中 283 题还要在真实环境里确认，见 [逐题结果](docs/题库300题结果.xlsx) |
 | 真实 XAE | 部分功能用过并按反馈修正，修正后的版本还没有全部复测。请先运行 `onsite_check.bat` |
 
@@ -138,6 +179,7 @@ cd twincat-mcp
 | `server/` | 服务源码 |
 | `scripts/` | 启动脚本和 XAE 工作进程 |
 | `client/` | Skill、Agent 指令、配置示例 |
+| `examples/` | 6 轴伺服演示，可以自己重跑 |
 | `projects/` | 自检用的虚拟示例工程 |
 | `tests/` | 自检 |
 | `docs/` | 工具清单、函数树、功能总清单、逐题结果、架构、安装、扩展开发 |

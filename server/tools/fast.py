@@ -7,7 +7,7 @@ plc_deploy   : compile if needed, one confirmation, activate + download   (L4)
 import os, json, time, difflib
 from pathlib import Path
 import common as c
-from lib import fs, tcobj
+from lib import fs, history, sessions, tcobj
 from tools import analysis, workspace, automation, edit
 from tools.projects import find_plcproj, project_objects
 from tools.generate import VARS
@@ -36,6 +36,10 @@ def _solution_folder(area, chunks):
 
 
 def _latest_checkout(source):
+    here = fs.resolve(source, kinds=None, allow_dir=True)[1].resolve()
+    for name, d in fs.links().items():
+        if d.resolve() == here:
+            return name                     # released for changes in place: no copy
     best = None
     base = fs.AREAS['workspace']
     if not base.is_dir():
@@ -82,7 +86,7 @@ class Copy:
         if not self.source:
             meta = {}
             try:
-                meta = json.loads((fs.AREAS['workspace'] / self.root.split('/', 1)[1] / '.tcmcp_checkout.json').read_text(encoding='utf-8'))
+                meta = json.loads((fs.place(self.root.split('/', 1)[1]) / '.tcmcp_checkout.json').read_text(encoding='utf-8'))
             except (OSError, ValueError):
                 pass
             src = meta.get('source')
@@ -99,7 +103,7 @@ class Copy:
     def solution(self):
         if self.project.lower().endswith('.sln'):
             return self.project
-        d = fs.AREAS['workspace'] / self.root.split('/', 1)[1]
+        d = fs.place(self.root.split('/', 1)[1])
         slns = sorted(d.glob('*.sln')) or sorted(d.rglob('*.sln'))
         if not slns:
             raise c.ToolError('NOT_A_PROJECT', '工作副本中没有 .sln')
@@ -115,17 +119,19 @@ def _object_file(project, name):
 
 def _diffstat(copy, files):
     out = []
+    in_place = copy.root.split('/', 1)[1] in fs.links()
     for f in sorted(set(files)):
-        orig = copy.original(f)
+        orig = None if in_place else copy.original(f)
         try:
             new = fs.load(f)[0].splitlines()
         except c.ToolError:
             out.append({'file': f, 'state': 'removed'})
             continue
-        if not orig:
+        known, was = history.before(f) if in_place else (False, None)
+        if not orig and was is None:
             out.append({'file': f, 'state': 'new', 'lines': len(new)})
             continue
-        old = fs.load(orig)[0].splitlines()
+        old = (fs.load(orig)[0] if orig else was).splitlines()
         d = list(difflib.unified_diff(old, new, lineterm='', n=0))
         out.append({'file': f, 'state': 'changed' if d else 'same',
                     'added': sum(1 for l in d if l.startswith('+') and not l.startswith('+++')),
@@ -168,6 +174,21 @@ def _context(item):
         item['impl_context'] = {str(i): lines[i - 1] for i in range(lo, hi + 1)}
 
 
+def _surely_wrong(files, was):
+    """Mistakes that no compiler accepts and that these edits have brought in: blocks without their end, a name declared twice."""
+    def found(text, rel):
+        return [i for i in analysis.check_object(tcobj.parse(text), rel) if i['severity'] == 'error' and i['rule'] in ('block_pair', 'duplicate')]
+    out = []
+    for rel in sorted({f for f in files if f and f.lower().endswith('.tcpou')}):
+        try:
+            now = found(fs.load(rel)[0], rel)
+            old = {i['message'] for i in found(was[rel], rel)} if now and rel in was else set()
+        except (c.ToolError, ValueError):
+            continue
+        out += [dict({k: i[k] for k in ('rule', 'message', 'line', 'where') if i.get(k)}, file=rel) for i in now if i['message'] not in old]
+    return out
+
+
 # ------------------------------------------------------------------ tools
 @c.tool('plc_overview', '一次看懂工程：对象清单、任务与调用的程序、库、TwinCAT 版本与目标、IO 设备与链接数、静态检查摘要。代替 plc_project_tree + tc_config + plc_check 多次调用。',
         ('project',), params={'project': c.S('.sln（推荐）、.tsproj 或 .plcproj 相对路径')}, group='project')
@@ -202,12 +223,13 @@ def overview(project):
         params={'project': c.S('projects 或 workspace 中的 .sln/.tsproj/.plcproj'),
                 'changes': c.A(CHANGE, '修改列表，按顺序执行', 20),
                 'build': c.B('修改后编译，默认 true（L2 以上）'),
+                'build_all': c.B('方案里有几个 PLC 工程时也编译全部，默认只编译改过的那一个'), 'force_build': c.B('代码有明显写错的地方也照样让 XAE 编译，默认 false'),
                 'new_copy': c.B('强制新建工作副本而不是复用最近的副本，默认 false'),
                 'max_errors': c.I('最多返回的编译条目，默认 30', 1, 200)},
         group='workspace', readonly=False)
-def change(project, changes, build=True, new_copy=False, max_errors=30):
+def change(project, changes, build=True, new_copy=False, max_errors=30, build_all=False, force_build=False):
     cp = Copy(project, new_copy)
-    applied, touched = [], []
+    applied, touched, was = [], [], {}
     for i, ch in enumerate(changes):
         op = ch['op']
         try:
@@ -223,6 +245,8 @@ def change(project, changes, build=True, new_copy=False, max_errors=30):
                     touched.append(r['plcproj'])
             else:
                 target = cp.map(ch['file']) if ch.get('file') else (_object_file(cp.project, ch['name']) if ch.get('name') and op != 'add_member' else None)
+                if target and target not in was and target.lower().endswith('.tcpou'):
+                    was[target] = fs.load(target)[0]
                 if op == 'add_member':
                     if not ch.get('file') and not ch.get('name'):
                         raise c.ToolError('INVALID_ARGS', 'add_member 需要 file（或用 update 的 name 指定对象）')
@@ -250,52 +274,78 @@ def change(project, changes, build=True, new_copy=False, max_errors=30):
             e.extra.update(workspace=cp.root, applied=applied, failed_index=i)
             raise
     out = {'workspace': cp.root, 'project': cp.project, 'reused_copy': cp.reused, 'applied': applied,
-           'files': _diffstat(cp, touched)}
+           'files': _diffstat(cp, touched), **({'in_place': str(fs.place(cp.root.split('/', 1)[1]))} if cp.root.split('/', 1)[1] in fs.links() else {})}
+    if cp.source and not cp.reused:
+        out['note'] = '这是新复制的副本，原工程没有动。用户想直接改原工程时用 project_attach，之后不再复制'
     if not build:
         return out
     if c.LEVEL < 2:
         out['build'] = {'skipped': '服务级别低于 2，无法编译；请用户在离线机以级别 2 以上启动服务'}
         return out
     sln = cp.solution()
-    automation.ensure_started(want=str(fs.resolve(sln)[1]))
-    op = automation.ensure_open(sln)
-    r = automation.do_build(max_items=max_errors)
+    out['solution'] = sln
+    sessions.remember(sln)
+    wrong = [] if force_build else _surely_wrong(touched, was)
+    if wrong:
+        out['build'] = {'verdict': 'NOT_RUN', 'success': False, 'static_errors': wrong[:20], 'evidence': 'SOURCE_ONLY',
+                        'next': '代码已写入，但有明显写错的地方（编译一定会失败），所以没有让 XAE 去编译。先改正再用 plc_change；认为判断不对时加 force_build=true'}
+        return out
+    parts = automation.plc_projects(sln)
+    only = next((p for p in parts if p == find_plcproj(cp.project)), None) if len(parts) > 1 and not build_all and not cp.project.lower().endswith(('.sln', '.tsproj')) else None
+    if len(parts) > 1 and not build_all and not only:
+        home = {next((p for p in parts if t.startswith(p.rsplit('/', 1)[0] + '/')), None) for t in touched}
+        only = home.pop() if len(home) == 1 else None
+
+    def run():
+        automation.ensure_started(want=str(fs.resolve(sln)[1]))
+        op = automation.ensure_open(sln)
+        return dict(automation.do_build(max_items=max_errors, plcproj=only), _op=op)
+    try:
+        r = automation.surviving(run)
+        op = r.pop('_op')
+    except c.ToolError as e:
+        if e.code != 'XAE_BUSY' or e.extra.get('dialogs'):
+            raise
+        # The edits are on the disk. Sending them again would fail or do them twice; only the build is left to do.
+        out['build'] = {'verdict': 'NOT_RUN', 'success': False, 'waiting_for': e.error, 'next': '修改已经写好，不要重发。约 30 秒后调用 xae_build(solution="' + sln + '")，只补编译'}
+        return out
+    if only and r.get('built_whole_solution'):
+        only = None
+    if only:
+        r['only'] = only
+        r['only_note'] = '只编译了改过的这个 PLC 工程；激活前会编译整个方案'
+        c.STATE['build'] = None              # one PLC of the solution proves nothing about the others
     for it in r.get('items') or []:
         if it.get('level') == 'error':
             _context(it)
     r['reloaded'], r['load_mode'] = op.get('reloaded'), op.get('load_mode')
+    if op.get('saved_in_xae_first'):
+        r['saved_in_xae_first'] = op['saved_in_xae_first']
     if r['verdict'] == 'FAILED':
         r['static_hints'] = static_hints(cp.project, r.get('items') or [])
         r['fix_rule'] = '先按 items 和 static_hints 修改代码，再用 plc_change 编译；同一错误最多修 3 轮'
-    out['solution'] = sln
     out['build'] = r
     return out
 
 
-@c.tool('plc_deploy', '【运行控制】一次完成部署：需要时先编译（必须 0 错误）→ 离线机弹窗确认一次 → 激活配置并重启运行时 → 登录下载并启动 PLC → 返回运行状态。目标必须是本机。',
-        params={'plc': c.S('PLC 名称（多个 PLC 时必填）', 63), 'start': c.B('下载后启动 PLC，默认 true'),
-                'boot_project': c.B('生成引导项目并自启动，默认 true')},
+@c.tool('plc_deploy', '【运行控制】“激活后直接运行 PLC”一步做完：需要时先编译（必须 0 错误）→ 离线机弹窗确认一次 → 激活配置 → TwinCAT 重启到 Run → PLC 自启动（没有自启动就登录下载并启动）→ 用任务周期计数证明程序在执行。success=true 才算运行起来；否则看 verdict、cause、next。目标必须是本机。',
+        params={'plc': c.S('必须运行的 PLC；不给则工程里的全部 PLC', 63), 'start': c.B('启动 PLC，默认 true；false 则只下载，保持停止'),
+                'boot_project': c.B('生成引导项目，默认 true；start=true 时设为自启动，以后开机也会运行'),
+                'pid': automation.PID},
         group='control', readonly=False, destructive=True)
-def deploy(plc=None, start=True, boot_project=True):
-    if not c.STATE.get('solution'):
-        raise c.ToolError('NO_SOLUTION', '还没有在 XAE 中打开工作区方案', '先 plc_change（会自动打开并编译）或 xae_open')
-    b = automation._build_info()
-    built_now = None
-    if not b or b['stale'] or b.get('solution') != c.STATE.get('solution') or c.STATE.get('opened_at', 0) < c.STATE['changed_at']:
-        automation.ensure_open(c.STATE['solution'])
-        built_now = automation.do_build(max_items=30)
-        if not built_now['success']:
-            raise c.ToolError('BUILD_FAILED', f'编译结果 {built_now["verdict"]}（{built_now["verdict_reason"]}），未部署', '先修正错误',
-                              build=built_now)
-    st = automation._gate()
-    p = automation._plc_path(plc)
-    c.confirm('部署到 PLC', f'将在目标 {st.get("target")} 上依次：\n  1. 激活配置并重启 TwinCAT（正在运行的程序和轴会停止）\n'
-                        f'  2. 登录 PLC【{p["name"]}】并下载程序' + ('，然后启动' if start else '，保持停止') +
-                        f'\n解决方案：{st.get("solution")}\n引导项目：{"生成并自启动" if boot_project else "不生成"}')
-    act = automation.BRIDGE.call('activate', {'boot': bool(boot_project)}, timeout=automation.T_DEPLOY)
-    time.sleep(3 * automation.SETTLE_S)
-    lg = automation.BRIDGE.call('login', {'project_path': p['project_path'], 'start': bool(start)}, timeout=automation.T_DEPLOY)
-    time.sleep(2 * automation.SETTLE_S)
-    return {'built': bool(built_now), 'activated': act.get('activated'), 'warnings': act.get('warnings'),
-            'login': lg.get('login'), 'plc': p['name'], 'runtime': automation._plc_state(),
-            'verify': '以 runtime.plc.state 为准（RUN 表示已运行）'}
+def deploy(plc=None, start=True, boot_project=True, pid=None):
+    with automation.open_project(pid) as own:
+        built_now = None if own else automation.build_if_needed()
+        st = automation._gate(own)
+        plcs = st.get('plcs') or []
+        if not plcs:
+            raise c.ToolError('NOT_A_PROJECT', '工程中没有 PLC', '只激活配置用 xae_activate')
+        only = automation._plc_path(plc)['name'] if plc else None
+        names = only or '、'.join(p['name'] for p in plcs)
+        cards = automation._cards_ok(st)
+        c.confirm('部署到 PLC', ''.join('注意：' + x + '\n' for x in cards) + f'将在目标 {st.get("target")} 上依次：\n  1. 激活配置并重启 TwinCAT（正在运行的程序和轴会停止）\n'
+                            f'  2. 装入 PLC【{names}】的新程序' + ('，然后【运行】' if start else '，保持停止') +
+                            f'\n解决方案：{st.get("solution")}\n引导项目：{("生成并自启动" if start else "生成，不自启动") if boot_project else "不生成"}' +
+                            automation.REAL + (automation.OWN if own else ''))
+        r = automation.bring_up(plcs, boot_project, start, only, own)
+        return dict({'built': bool(built_now)}, **r, project=own or c.STATE['solution'], runtime=automation._plc_state())

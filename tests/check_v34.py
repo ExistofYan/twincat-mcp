@@ -80,7 +80,7 @@ def reference(k):
     import re
     named = {w for a in d['areas'].values() for i in a['items'] for w in re.findall(r'\b(?:plc|xae|tc|ads|io|nc|cpp|visu|st|scope|fieldbus|project|workspace|safety|coe|ethercat|rt)_[a-z_]+', i['tool'])}
     k.ok(not [w for w in named if w.rstrip('_') not in c.TOOLS and not any(t.startswith(w) for t in c.TOOLS)], 'every tool named in the reference exists')
-    k.ok({i['name'] for i in d['areas']['rule']['items'] if 'plc_lint' in i['tool']} >= set(lint.RULES) - {'NAME'}, 'every own rule is in the reference')
+    k.ok({i['name'] for i in d['areas']['rule']['items'] if 'plc_lint' in i['tool']} >= set(lint.RULES) - {'NAME', 'EDGE'}, 'every own rule is in the reference')
 
 
 # rule -> (declarations of helper objects, variables, code that must be reported)

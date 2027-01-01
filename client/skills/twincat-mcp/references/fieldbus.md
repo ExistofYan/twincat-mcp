@@ -4,6 +4,24 @@
 
 目录：一 批量 · 二 CANopen · 三 PROFINET · 四 PROFIBUS 和 DeviceNet · 五 网络变量 · 六 C++ 和 TcCOM · 七 变体 · 八 Analytics · 九 库版本 · 十 不做的
 
+## 扫描 IO 并绑定到 NC 和 PLC（级别 2）
+1. 前提：离线机用 start.bat 启动并输入 CONTROL；从站上电，网线插在主站网口；TwinCAT 在 Config 模式。返回 OFFLINE_MODE 就告诉用户怎么启动，不要用 xae_item_xml、xae_batch 绕。
+2. io_scan(target="all")：找网口 → 加入主站 → 扫描全部从站 → 给出 drives 和 io_channels。
+   | code | 怎么办 |
+   |---|---|
+   | NOT_CONFIG | TwinCAT 在 Run。先问用户现场能不能停，同意后加 to_config=true（会停掉 PLC、NC 和 IO） |
+   | AMBIGUOUS | 有几个网口：把 found 给用户选，再给 index |
+   | NO_DEVICES、NO_BOXES | 没扫到，工程没变：把 hint 里的检查项给用户，不要反复扫 |
+   | OBJECT_EXISTS | 工程里已有从站：用 target="compare" 看差别，不要删掉重来 |
+   返回 no_description 说明缺设备描述文件（ESI），要向厂家要 .xml。
+3. io_bind(dry_run=true) 给用户看 io 和 axes 两张表，再去掉 dry_run。
+   - 每个 IO 通道生成一个变量（默认 GVL_IO；已有手写的 GVL_IO 时用 GVL_IoBind），注释写着端子和通道。
+   - 自己起名或接到已有变量：points=[{"io": "TIID^…^Channel 1^Input", "var": "bEStop"}]；带点的（GVL_Hand.bStart）是已有变量。只接列出的加 auto=false。
+   - 驱动器：drives=[{"drive": "Drive 5", "axis": "J1", "axis_ref": "GVL_Axis.stAxis1", "motor": {…}}]。motor 的四个数向用户要（见 motion.md），没有就先不给，todo 会写明还没有标度，这时不能使能。
+   - 状态位、控制位默认不绑定，要就给 include="all"。
+4. result=BOUND 才是全部读回一致；PARTIAL 看 failed 和 axes 里的 problems。NOTHING_TO_BIND 是都已经接好。
+5. 名称对不对要现场逐点核对接线。扫描后 TwinCAT 停在 Config，要运行得激活（runtime.md）。
+
 ## 一、批量：xae_batch
 一次最多 200 步，先检查全部步骤再执行，最后保存一次。
 | op | 必填 | 说明 |
@@ -64,4 +82,4 @@ tc_analytics(action="add", kind="logger", name="Log1") 只建记录器。记什�
 plc_library_lock(action="list") 看占位符现在解析到哪个版本；action="set", name="Tc2_MC2", version="3.3.52.0" 固定一个；action="freeze" 固定全部。版本必须已经安装，用 plc_libraries_installed 查。换版本后要重新编译并复测。
 
 ## 十、不做的
-扫描总线、把工程下载到设备、发布 C++ 驱动、签名证书、修改 TwinSAFE（任何工具都返回 SAFETY_READ_ONLY）。
+把工程下载到设备、发布 C++ 驱动、签名证书、修改 TwinSAFE（任何工具都返回 SAFETY_READ_ONLY）。

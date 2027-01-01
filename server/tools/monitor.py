@@ -1,6 +1,7 @@
 """L3: read-only ADS monitoring of the local TwinCAT runtime."""
 import re, time, statistics, threading
 import common as c
+import network
 from lib import ads
 
 BACKEND = None          # tests inject a fake backend
@@ -18,6 +19,11 @@ def client():
         return _client
 
 
+def forget():
+    if _client is not None:
+        _client.cache.clear()
+
+
 def reset():
     global _client
     with _lock:
@@ -28,7 +34,7 @@ def reset():
         params={'port': PORT}, group='monitor')
 def status(port=851):
     cl = client()
-    out = {'local_netid': cl.local_netid()}
+    out = {'local_netid': cl.local_netid(), 'pc_ipv4': network.addresses(), 'netid_note': network.NETID_NOTE}
     try:
         out['target_netid'] = cl.b.target_netid()
     except Exception:
@@ -45,7 +51,7 @@ def status(port=851):
             plc['symbol_version'] = v
     out['plc'] = plc
     if sysst['state'] == 'CONFIG':
-        out['hint'] = 'TwinCAT 处于 Config 模式，PLC 不运行；需要时用 ads_system_mode(mode="run") 或 xae_activate'
+        out['hint'] = 'TwinCAT 处于 Config 模式，PLC 不运行；需要时用 ads_system_mode(mode="run")，或用 plc_deploy 激活并运行'
     elif plc['state'] == 'UNREACHABLE':
         out['hint'] = f'端口 {port} 没有 PLC 运行时：可能未激活配置或未下载程序'
     elif plc['state'] == 'STOP':
@@ -53,7 +59,7 @@ def status(port=851):
     return out
 
 
-@c.tool('ads_symbols', '列出 PLC 符号表（变量名、类型、大小、注释）。filter 为子串或通配符（* ?），不区分大小写。给 project 时改为和源码对比：哪些全局变量、程序变量在线上看不到以及可能的原因（隐藏属性、程序没被调用、还没有下载），哪些类型不同，哪些线上有而源码里没有。只读。',
+@c.tool('ads_symbols', '列出 PLC 符号表（变量名、类型、大小、注释）。filter 为子串或通配符（* ?），不区分大小写；也在结构体和功能块的成员里找，如 stAxis.fPos。给 project 时改为和源码对比：哪些全局变量、程序变量在线上看不到以及可能的原因（隐藏属性、程序没被调用、还没有下载），哪些类型不同，哪些线上有而源码里没有。只读。',
         params={'filter': c.S('如 MAIN. 或 GVL_*.b*', 120), 'port': PORT, 'limit': c.I('默认 200', 1, 2000),
                 'offset': c.I('跳过前 N 条，用于翻页', 0, 1000000), 'project': c.S('要对比的 .plcproj（或 .sln/.tsproj）', 260)}, group='monitor')
 def symbols(filter='', port=851, limit=200, offset=0, project=None):
@@ -66,6 +72,8 @@ def symbols(filter='', port=851, limit=200, offset=0, project=None):
         else:
             f = filter.upper()
             sel = [s for s in syms if f in s['name'].upper()]
+        if '.' in filter and not sel:
+            sel = _members(syms, client().types(port), filter, set())
     else:
         sel = syms
     page = sel[offset:offset + limit]
@@ -73,6 +81,34 @@ def symbols(filter='', port=851, limit=200, offset=0, project=None):
             'symbols': [{'name': s['name'], 'type': s['type'], 'size': s['size'],
                          **({'comment': s['comment']} if s['comment'] else {})} for s in page],
             'truncated': offset + limit < len(sel)}
+
+
+def _members(syms, types, filter, have, most=2000):
+    """Members of structures and function blocks whose full name fits. The symbol table itself has only the outermost names."""
+    wild = any(ch in filter for ch in '*?[')
+    f, out, budget = filter.upper(), [], [200000]
+    fits = (lambda n: ads.matches(n, [filter])) if wild else (lambda n: f in n.upper())
+    head = re.split(r'[*?\[]', f)[0]
+
+    def walk(name, type, depth):
+        t = types.get(ads.norm(type))
+        if not t or t['dims'] or depth > 6:
+            return
+        for s in t['subitems']:
+            budget[0] -= 1
+            if budget[0] < 0 or len(out) >= most:
+                return
+            full = f'{name}.{s["name"]}'
+            if fits(full) and full.upper() not in have:
+                have.add(full.upper())
+                out.append({'name': full, 'type': s['type'], 'size': s['size'], 'comment': s.get('comment') or ''})
+            walk(full, s['type'], depth + 1)
+    for s in syms:
+        up = s['name'].upper()
+        if wild and head and not (up.startswith(head) or head.startswith(up)):
+            continue
+        walk(s['name'], s['type'], 0)
+    return out
 
 
 def _against_source(syms, port, project, filter, limit):
@@ -133,29 +169,40 @@ def types(name, port=851):
         raise c.ToolError('OBJECT_NOT_FOUND', '运行时中没有该数据类型：' + name, '类型名区分不大，但必须是已下载程序中使用到的类型')
     return {'name': t['name'], 'size': t['size'], 'base_type': t['type'] or None, 'comment': t['comment'] or None,
             'dims': [{'lower': lo, 'count': n} for lo, n in t['dims']],
-            'members': [{'name': s['name'], 'type': s['type'], 'offset': s['offs'], 'size': s['size']} for s in t['subitems'][:500]]}
+            'members': [{'name': s['name'], 'type': s['type'], 'offset': s['offs'], 'size': s['size'], **({'comment': s['comment']} if s.get('comment') else {})} for s in t['subitems'][:500]]}
 
 
-def _one(cl, port, name):
-    try:
-        e, v = cl.read(port, name)
+def values(cl, port, names):
+    """One row for each name. All names are looked up in one request and read in another."""
+    found = cl.info_many(port, names)
+    for i, e in enumerate(found):
+        if not isinstance(e, c.ToolError) and e['size'] > 1048576:
+            found[i] = c.ToolError('FILE_TOO_LARGE', f'{names[i]} 大小 {e["size"]} 字节，过大', '读取其中的成员或元素')
+    good = [e for e in found if not isinstance(e, c.ToolError)]
+    got, types, out = iter(cl.read_many(port, good)), cl._types_for(port, good), []
+    for name, e in zip(names, found):
+        v = e if isinstance(e, c.ToolError) else next(got)
+        if isinstance(v, c.ToolError):
+            out.append({'symbol': name, **v.payload()})
+            continue
         r = {'symbol': name, 'type': e['type'], 'size': e['size'], 'value': v}
         if ads.norm(e['type']) == 'TIME' and type(v) is int:
             r['display'] = ads.fmt_time(v)
+        elif type(v) is int and v in (known := ads.enum_names(e['type'], types)):
+            r['display'] = known[v]
         if isinstance(v, list) and len(v) >= ads.MAX_ELEMS:
             r['truncated'] = True
-        return r
-    except c.ToolError as ex:
-        return {'symbol': name, **ex.payload()}
+        out.append(r)
+    return out
 
 
-@c.tool('ads_read', '读取 PLC 变量当前值（最多 32 个）。支持基本类型、STRING、数组、结构体（按成员展开）、枚举（整数）。TIME 以毫秒整数返回并附 display。',
+@c.tool('ads_read', '读取 PLC 变量当前值（最多 32 个）。支持基本类型、STRING、数组、结构体（按成员展开）、枚举（整数，display 是名称）。TIME 以毫秒整数返回并附 display。',
         ('symbols',), params={'symbols': SYMBOLS, 'port': PORT}, group='monitor')
 def read(symbols, port=851):
     cl = client()
-    res = [_one(cl, port, s) for s in symbols]
+    res = values(cl, port, symbols)
     return {'port': port, 'time': time.strftime('%H:%M:%S'), 'results': res,
-            'failed': sum(1 for r in res if r.get('ok') is False), **({'same_plc_cycle': False, 'note': '逐个读取，不保证来自同一个 PLC 周期；需要一致的一组值时，在 PLC 里先复制到一个结构体，再读这个结构体'} if len(res) > 1 else {})}
+            'failed': sum(1 for r in res if r.get('ok') is False), **({'same_plc_cycle': False, 'note': '一次请求读完，但不保证来自同一个 PLC 周期；需要一致的一组值时，在 PLC 里先复制到一个结构体，再读这个结构体'} if len(res) > 1 else {})}
 
 
 @c.tool('ads_sample', '按固定间隔采样 PLC 变量（最多 8 个、500 次、总时长 25 秒），返回时间序列与数值统计（最小/最大/平均/变化次数）。',
@@ -166,7 +213,10 @@ def sample(symbols, interval_ms=100, count=20, port=851):
         raise c.ToolError('INVALID_ARGS', '总时长超过 25 秒', '减小 count 或 interval_ms')
     cl = client()
     ver = cl.version(port)
-    entries = [cl.info(port, s) for s in symbols]
+    entries = cl.info_many(port, symbols)
+    for e in entries:
+        if isinstance(e, c.ToolError):
+            raise e
     series = {e['name']: [] for e in entries}
     t0 = time.perf_counter()
     for i in range(count):
@@ -175,8 +225,10 @@ def sample(symbols, interval_ms=100, count=20, port=851):
         if delay > 0:
             time.sleep(delay)
         ts = round((time.perf_counter() - t0) * 1000, 1)
-        for e in entries:
-            series[e['name']].append([ts, cl.read_entry(port, e)])
+        for e, v in zip(entries, cl.read_many(port, entries)):
+            if isinstance(v, c.ToolError):
+                raise v
+            series[e['name']].append([ts, v])
     out = []
     for e in entries:
         pts = series[e['name']]
@@ -230,22 +282,18 @@ class Watch:
             self.event('connected')
         if ver != self.version or not self.online:
             self.version, self.generation = ver, self.generation + 1
-            for it in self.items.values():
-                it.update(entry=None, stale=True, have=False)
-                try:
-                    it['entry'], it['problem'] = self.cl.info(self.port, it['symbol']), None
-                except c.ToolError as e:
-                    it['problem'] = e.error
+            for it, e in zip(self.items.values(), self.cl.info_many(self.port, [i['symbol'] for i in self.items.values()])):
+                bad = isinstance(e, c.ToolError)
+                it.update(entry=None if bad else e, problem=e.error if bad else None, stale=True, have=False)
             self.event('subscribed', symbol_version=ver, generation=self.generation, symbols=sum(i['entry'] is not None for i in self.items.values()))
         self.online = True
         got = []
-        for it in self.items.values():
-            if it['entry'] is None:
-                continue
-            try:
-                got.append((it, self.cl.read_entry(self.port, it['entry'])))
-            except c.ToolError as e:
-                it['problem'], it['stale'] = e.error, True
+        ask = [it for it in self.items.values() if it['entry'] is not None]
+        for it, v in zip(ask, self.cl.read_many(self.port, [i['entry'] for i in ask])):
+            if isinstance(v, c.ToolError):
+                it['problem'], it['stale'] = v.error, True
+            else:
+                got.append((it, v))
         # values read while the program was being exchanged belong to neither version
         if self.cl.version(self.port) != ver:
             self.event('discarded', values=len(got), reason='读取过程中程序版本变了')

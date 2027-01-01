@@ -20,11 +20,11 @@ RULES = {
     'SA0102': '从外部访问功能块或程序的内部变量', 'SA0105': '同一个实例在多处调用', 'SA0107': '调用时缺少输入参数', 'SA0111': '指针变量', 'SA0112': '引用变量', 'SA0113': 'WSTRING 变量', 'SA0115': '共用体',
     'SA0122': '数组下标是表达式', 'SA0140': '被注释掉的代码', 'SA0145': '使用引用前没有检查', 'SA0150': '指标超过限值', 'SA0160': '递归调用', 'SA0161': '紧凑结构里有非紧凑结构', 'SA0162': '缺少注释',
     'SA0163': '嵌套注释', 'SA0166': '输入输出太多', 'SA0167': '临时的功能块实例', 'SA0168': '赋值给自己', 'SA0171': "枚举没有 'strict' 属性", 'SA0172': '下标可能越界', 'SA0178': '认知复杂度太高',
-    'NAME': '名称不符合命名规则'}
+    'NAME': '名称不符合命名规则', 'EDGE': '边沿检测用错'}
 # Off unless asked for: matters of style, or common on purpose.
 QUIET = {'SA0012', 'SA0013', 'SA0016', 'SA0025', 'SA0029', 'SA0032', 'SA0036', 'SA0037', 'SA0043', 'SA0048', 'SA0081', 'SA0090', 'SA0102', 'SA0107', 'SA0111', 'SA0112', 'SA0113', 'SA0115', 'SA0122', 'SA0140', 'SA0161', 'SA0162', 'SA0167',
          'SA0171', 'NAME', 'SA0009', 'SA0033', 'SA0035'}
-SEVERE = {'SA0001', 'SA0006', 'SA0021', 'SA0039', 'SA0040', 'SA0046', 'SA0053', 'SA0072', 'SA0095', 'SA0145', 'SA0160', 'SA0172'}
+SEVERE = {'EDGE', 'SA0001', 'SA0006', 'SA0021', 'SA0039', 'SA0040', 'SA0046', 'SA0053', 'SA0072', 'SA0095', 'SA0145', 'SA0160', 'SA0172'}
 LIMITS = {'statements': 200, 'complexity': 25, 'cognitive': 40, 'nesting': 6, 'inputs': 15, 'outputs': 15, 'variables': 120, 'lines': 400}
 PREFIX = {'BOOL': 'b', 'INT': 'n', 'SINT': 'n', 'DINT': 'n', 'LINT': 'n', 'UINT': 'n', 'USINT': 'n', 'UDINT': 'n', 'ULINT': 'n', 'BYTE': 'n', 'WORD': 'n', 'DWORD': 'n', 'LWORD': 'n',
           'REAL': 'f', 'LREAL': 'f', 'STRING': 's', 'TIME': 't', 'LTIME': 't', 'enum': 'e', 'struct': 'st', 'fb': 'fb', 'array': 'a', 'pointer': 'p'}
@@ -300,6 +300,33 @@ class Lint:
                 if v['type'][0] == 'name' and self.kind(v['type'], u) == 'struct' and layout.pack_mode(self.p.top(v['type'][2])) > r['pack_mode']:
                     self.add('SA0161', u, v['line'], f'{v["name"]} 的类型没有设置 pack_mode', 'decl')
 
+    def edges(self, u):
+        """R_TRIG and F_TRIG: Q is TRUE for one cycle. Read above the call it is the one of the last cycle; "IF NOT x.Q" is true in almost every cycle."""
+        trig = set()
+        for v in u.vars:
+            if v['type'][0] == 'name' and v['type'][2].upper().split('.')[-1] in ('R_TRIG', 'F_TRIG'):
+                trig.add(v['name'].upper())
+        if not trig:
+            return
+        called, early = set(), {}
+        is_q = lambda n: n[0] == 'member' and n[3].upper() == 'Q' and n[2][0] == 'id' and n[2][2].upper() in trig
+        for s in statements(u.code):
+            for top in exprs(s):
+                for n in walk(top):
+                    if n[0] == 'call' and n[2][0] == 'id' and n[2][2].upper() in trig:
+                        called.add(n[2][2].upper())
+                    elif is_q(n) and n[2][2].upper() not in called:
+                        early.setdefault(n[2][2].upper(), (s[1], n[2][2]))
+            if s[0] == 'if':
+                q = s[2][0][0]
+                if q[0] == 'un' and q[2].upper() == 'NOT':
+                    inner = next(iter(children(q)))
+                    if is_q(inner) and s[2][0][1]:
+                        self.add('EDGE', u, s[1], f'IF NOT {inner[2][2]}.Q 几乎每个周期都成立（Q 只在一个周期为 TRUE）：里面的复位或清零会每周期执行，峰值、计数记不住。要在边沿时清零就写 IF {inner[2][2]}.Q')
+        for k, (line, name) in early.items():
+            if k in called:
+                self.add('EDGE', u, line, f'{name}.Q 在调用 {name}(…) 之前读取，得到的是上一个周期的结果；先调用，再判断 Q')
+
     # ---- code
     def code(self, u):
         ck = stsim.Checker(self.p, u)
@@ -309,6 +336,7 @@ class Lint:
         own = {v['name'].upper(): v for v in u.vars}
         scope = {k: x[1] for k, x in ck.scope.items()}
         used, written, called = set(), set(), {}
+        self.edges(u)
         m = metrics(u)
         for k, limit in self.limits.items():
             if m.get(k, 0) > limit:

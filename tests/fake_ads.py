@@ -1,6 +1,6 @@
 """In-memory stand-in for TcAdsDll, used only by the selftest."""
 import struct
-from lib.ads import AdsError, IG_INFO_BYNAMEEX, IG_SYM_VERSION, IG_UPLOADINFO2, IG_SYM_UPLOAD, IG_DT_UPLOAD
+from lib.ads import guard, AdsError, IG_INFO_BYNAMEEX, IG_SYM_VERSION, IG_UPLOADINFO2, IG_SYM_UPLOAD, IG_DT_UPLOAD
 
 
 def sym_entry(name, typ, ig, io, size, adst, comment=''):
@@ -43,6 +43,7 @@ MEMBERS = [
     ('TwinCAT_SystemInfoVarList._TaskInfo[1].LastExecTime', 'UDINT', 0x4040, 148, 4, 19),
     ('TwinCAT_SystemInfoVarList._TaskInfo[1].ExceedCounter', 'UDINT', 0x4040, 152, 4, 19),
     ('TwinCAT_SystemInfoVarList._TaskInfo[1].CycleTimeExceeded', 'BOOL', 0x4040, 156, 1, 33),
+    ('TwinCAT_SystemInfoVarList._TaskInfo[1].CycleCount', 'UDINT', 0x4040, 160, 4, 19),
     ('MAIN.stData.fPosition', 'LREAL', G, 56, 8, 5),
     ('MAIN.stData.fVelocity', 'LREAL', G, 64, 8, 5),
     ('MAIN.stData.bHomed', 'BOOL', G, 72, 1, 33),
@@ -92,7 +93,7 @@ class FakeBackend:
     def _alive(self, port):
         if port == 10000:
             return
-        if port != 851 or self.states[10000] != 5:
+        if port not in self.states or self.states[10000] != 5:
             raise AdsError(6)
 
     def _special_read(self, port, ig, io, n, netid):
@@ -118,6 +119,7 @@ class FakeBackend:
         return None
 
     def read(self, port, ig, io, n, netid=None):
+        self.requests = getattr(self, 'requests', 0) + 1
         sp = self._special_read(port, ig, io, n, netid)
         if sp is not None:
             return sp
@@ -130,11 +132,19 @@ class FakeBackend:
             return self.symblob[:n]
         if ig == IG_DT_UPLOAD:
             return self.dtblob[:n]
+        if (ig, io, n) == (0x4040, 160, 4):
+            return struct.pack('<I', self.cycles(port))
         if ig in self.mem:
             return bytes(self.mem[ig][io:io + n])
         raise AdsError(1794)
 
+    def cycles(self, port):
+        """Cycles since the PLC started: moves only while it runs."""
+        self.count = getattr(self, 'count', 0) + (self.states[port] == 5)
+        return self.count
+
     def write(self, port, ig, io, data, netid=None):
+        guard(port, ig, io, data, netid)
         if netid == '5.1.2.3.2.1':
             self.calls.append(('ec_write', port, ig, io, bytes(data)))
             if ig == 0xF302:
@@ -147,7 +157,38 @@ class FakeBackend:
         self.mem[ig][io:io + len(data)] = data
 
     def readwrite(self, port, ig, io, n, data, netid=None):
+        guard(port, ig, io, data, netid, True)
         self._alive(port)
+        self.requests = getattr(self, 'requests', 0) + 1
+        if ig in (0xF080, 0xF081, 0xF082) and getattr(self, 'old', False):
+            raise AdsError(1793)
+        if ig == 0xF080:
+            rows = [struct.unpack_from('<III', data, 12 * i) for i in range(io)]
+            heads, body, n = b'', b'', self.requests
+            for g, o, k in rows:
+                try:
+                    d, code = FakeBackend.read(self, port, g, o, k), 0
+                except AdsError as e:
+                    d, code = b'', e.code
+                heads += struct.pack('<I', code); body += d.ljust(k, b'\0')
+            self.requests = n
+            return heads + body
+        if ig == 0xF081:
+            rows, at, heads = [struct.unpack_from('<III', data, 12 * i) for i in range(io)], 12 * io, b''
+            for g, o, k in rows:
+                code = getattr(self, 'refuse', {}).get(o, 0)
+                if not code:
+                    self.calls.append(('write', g, o, bytes(data[at:at + k])))
+                    self.mem[g][o:o + k] = data[at:at + k]
+                heads += struct.pack('<I', code); at += k
+            return heads
+        if ig == 0xF082:
+            rows, at, heads, body = [struct.unpack_from('<IIII', data, 16 * i) for i in range(io)], 16 * io, b'', b''
+            for g, o, r, w in rows:
+                name = data[at:at + w].rstrip(b'\0').decode().upper(); at += w
+                d = sym_entry(*self.index[name]) if name in self.index else b''
+                heads += struct.pack('<II', 0 if d else 1808, len(d)); body += d
+            return heads + body
         if ig == IG_INFO_BYNAMEEX:
             name = data.rstrip(b'\0').decode().upper()
             if name not in self.index:

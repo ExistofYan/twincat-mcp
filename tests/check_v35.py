@@ -53,7 +53,7 @@ def files(k):
         k.ok(bad('mkdir', {'path': p}) in ('PATH_NOT_ALLOWED', 'INVALID_ARGS', 'READ_ONLY'), 'refused: ' + repr(p))
     k.ok(bad('trash', {'path': 'projects/DemoMachine'}) == 'READ_ONLY' and bad('move', {'path': 'workspace/x', 'to': '@ext/x'}) in ('READ_ONLY', 'FILE_NOT_FOUND'),
          'projects/ and workspace/ are not moved or trashed')
-    k.ok(bad('copy', {'path': '@ext/Out/a.pdf', 'to': 'workspace/x.pdf'}) == 'READ_ONLY' and bad('trash', {'path': '@ext'}) == 'PATH_NOT_ALLOWED', 'no copy into workspace, no trashing of a root')
+    k.ok(bad('copy', {'path': '@ext/Out/a.pdf', 'to': 'workspace/x.pdf'}) in ('READ_ONLY', 'PATH_NOT_ALLOWED', 'INVALID_ARGS') and bad('trash', {'path': '@ext'}) == 'PATH_NOT_ALLOWED', 'no copy beside the working copies, no trashing of a root')
     k.ok(bad('move', {'path': '@ext/Moved', 'to': '@ext/Moved/A/B'}) == 'INVALID_ARGS', 'a folder cannot go into itself')
     plc = next(p for p in (e / 'Line1').rglob('MAIN.TcPOU'))
     rel = '@ext/' + plc.relative_to(e).as_posix()

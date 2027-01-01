@@ -15,8 +15,11 @@ def rpc(x, method, **params):
 @q('T01', 'svc')
 def t01(x):
     r = x.call('service_check', action='tools')
+    short = {i['name'] for i in rpc(x, 'tools/list')['result']['tools']}
+    mode, c.settings()['tool_list'] = c.settings()['tool_list'], 'full'
     listed = {i['name'] for i in rpc(x, 'tools/list')['result']['tools']}
-    x.ok(len(listed) == r['visible_now'] and r['registered'] == len(c.TOOLS), f'公开工具 {r["visible_now"]} 个，注册 {r["registered"]} 个，按级别隐藏的逐个列出')
+    c.settings()['tool_list'] = mode
+    x.ok(len(short) == r['listed_now'] and short <= listed and len(listed) == r['visible_now'] and r['registered'] == len(c.TOOLS), f'公开工具 {r["visible_now"]} 个，注册 {r["registered"]} 个，按级别隐藏的逐个列出')
     x.ok(not r['problems'] and not r['worker']['called_but_missing'], f'XAE 工作进程内部操作 {r["worker"]["operations"]} 个，没有调不到的处理函数；{len(r["worker"]["never_called"])} 个没有被用到')
     x.ok('不分页' in r['paging'] and set(r['hidden_now']) == set(c.TOOLS) - listed, '分页、别名和权限单独说明')
     x.ok(all('result' in rpc(x, 'tools/call', **a) for a in ({'name': 'twincat_search', 'arguments': {'query': 'scope'}}, {'name': 'twincat_describe', 'arguments': {'name': 'xae_build'}})), '搜索和说明两个入口可用')

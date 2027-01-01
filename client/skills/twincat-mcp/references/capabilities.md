@@ -2,7 +2,19 @@
 
 依据：倍福 TE1000 Automation Interface 文档（最佳实践主题、ITcSysManager、ITcPlcIECProject 1–7、ITcPlcLibraryManager、路由、CPU 核心）与官方 ADS PowerShell 模块 TcXaeMgmt 的功能范围。级别：L0 基础，L1 工程/工作区，L2 XAE，L3 只读监视，L4 运行控制。
 
-**L4 的功能在离线工程助手模式（默认）下全部不可用**，返回 OFFLINE_MODE。标“离线拒绝”的 L2 功能也一样。
+**L4 的功能在离线工程助手模式（默认）下不可用**，返回 OFFLINE_MODE。用 start.bat 启动并输入 CONTROL 时，只开放本机的运行命令和 io_scan。标“离线拒绝”的 L2 功能始终拒绝。
+
+## 4.5 新增：IO 扫描绑定、C++ 编程
+io_scan（L2，要输入 CONTROL：all、devices、boxes、compare）、io_bind（L2，把 IO 接到 PLC 变量和 NC 轴，读回核对）、cpp_program（L2，一次做完一个 C++ 周期模块）。激活时停在对话框会返回 XAE_DIALOG。用模拟的总线、XAE 和编译器测试过，待真机验证。
+
+## 4.4 新增：驱动器配置
+drive_info（L1，看驱动器是什么、差什么）、drive_setup（L2，识别、算标度、链接、写参数、读回）、drive_status（L3，只读现场状态并核对标度）。增益、监视限值、使能都不碰。用模拟的 XAE 测试过，待真机验证。
+
+## 4.3 新增：TwinCAT 运行命令
+激活后直接运行 PLC（plc_deploy）、Config / Run / 重启、PLC 启停和复位、引导项目，结果由 ADS 读回证明；tc_run_state 只读复查。用模拟的 TwinCAT 测试过，待真机验证。
+
+## 4.2 修复：画面中文激活后乱码
+打开和编译时自动启用 Unicode（Use Unicode strings 勾选项和编译定义 VISU_USEWSTRING），之后要重新激活并下载。STRING 变量里的中文由 visu_check 指出，改用 WSTRING。待真实 XAE 激活验证。
 
 ## 4.1 修复：XAE 崩溃自动恢复
 - 崩溃后自动重开并接着做，不弹确认窗口；连续两次崩溃返回 XAE_CRASHED。xae_crash_log 归类崩溃、读转储。模拟环境测试过，没有在真实崩溃的 XAE 上验证。
@@ -164,9 +176,9 @@
 | 检查全部对象（CheckAllObjects） | plc_check_all | L2 |
 | 静态分析（RunStaticAnalysis，需 TE1200） | plc_static_analysis | L2 |
 | PLCopen XML 导入/导出 | plc_import_plcopen / plc_export_plcopen | L2 |
-| 引导项目、自启动 | plc_deploy / xae_activate(boot_project) | L4 |
+| 引导项目、自启动 | plc_deploy / xae_activate(boot_project) / xae_plc_command(command="boot_project") | L4 |
 | 登录、下载、启动、停止、注销 | plc_deploy / xae_plc_login / ads_plc_control / xae_plc_logout | L4 |
-| 复位（Reset） | ads_plc_control(action="reset") | L4 |
+| 复位、冷复位、初始值复位 | ads_plc_control(action="reset") / xae_plc_command(command="reset_cold") | L4 |
 | 编译与错误列表 | plc_change / xae_build / xae_errors | L2 |
 | 目标平台、目标 NetId | tc_project_options / xae_set_target | L2（只允许 local，其它离线拒绝） |
 
@@ -200,7 +212,9 @@
 ## IO 与 EtherCAT
 | 官方功能 | 工具 | 级别 |
 |---|---|---|
-| 扫描设备、扫描端子 | io_scan / io_add_found | L2（扫描离线拒绝） |
+| 扫描设备、扫描端子、和工程对比 | io_scan / io_add_found | L2（要输入 CONTROL，仅本机） |
+| 把 IO 绑定到 PLC 变量和 NC 轴 | io_bind | L2 |
+| C++ 周期模块一次做完 | cpp_program | L2 |
 | 添加 EtherCAT 主站、端子、驱动器 | io_add / xae_add_item | L2 |
 | 离线到在线（地址信息） | io_add_found（写入 AddressInfo） | L2 |
 | 变量链接 / 取消链接、映射信息、映射导入导出 | xae_link / xae_mapping / xae_mapping_file | L2 |
@@ -236,8 +250,9 @@
 ## 系统与运行时
 | 官方功能 | 工具 | 级别 |
 |---|---|---|
-| 激活配置、重启 TwinCAT | xae_activate / plc_deploy | L4 |
-| Run / Config 切换（Set-AdsState） | ads_system_mode | L4 |
+| 激活配置并运行 PLC | plc_deploy / xae_activate | L4 |
+| Run / Config 切换、重启（Set-AdsState、Restart-TwinCAT） | ads_system_mode | L4 |
+| 运行状态复查 | tc_run_state | L3 |
 | ADS 状态、版本、NetId | ads_status / twincat_environment | L3/L0 |
 | 符号、数据类型、读写变量（Get-TcSymbol / Read/Write-TcValue） | ads_symbols / ads_types / ads_read / ads_sample / ads_write | L3/L4 |
 | 路由列表、广播搜索（Get-AdsRoute） | tc_routes | L2（搜索离线拒绝） |

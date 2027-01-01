@@ -2,10 +2,11 @@
 import sys, json, socket, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import common as c
-from lib import diag, offline
+from lib import diag, offline, sessions
 
 PROTOCOLS = ('2025-03-26', '2025-06-18', '2025-11-25')
 _inflight, _inflight_lock = {}, threading.Lock()
+AROUND = None            # set by tools.automation: brings back the project of the session, and carries on after a crash of XAE
 
 
 def _execute(name, meta, fn, group, args):
@@ -15,7 +16,8 @@ def _execute(name, meta, fn, group, args):
     fail, code = True, 'INTERNAL'
     try:
         offline.check_tool(name, group, args)
-        data, fail, code = fn(**args), False, 'OK'
+        data = AROUND(name, meta, fn, group, args) if AROUND else fn(**args)
+        fail, code = False, 'OK'
     except c.ToolError as ex:
         data, code = ex.payload(), ex.code
     except UnicodeError:
@@ -30,8 +32,44 @@ def _execute(name, meta, fn, group, args):
         diag.end_call(code)
         c.end_op()
     if not meta['annotations']['readOnlyHint']:
-        c.audit(name, args, {'ok': not fail, 'code': None if not fail else code})
+        c.audit(name, args, dict({'ok': not fail, 'code': None if not fail else code}, **({'verdict': data['verdict']} if isinstance(data, dict) and isinstance(data.get('verdict'), str) else {})))
     return data, fail
+
+
+def _who():
+    return c.CLIENT + (' ' + sessions.label() if sessions.current() and len(sessions.others()) else '')
+
+
+PULSE_S, STALL_S = 1.0, 5.0
+TELL = (15, 60, 120, 300, 600, 1200)      # seconds after which a call that still runs is named in the window
+
+
+def pulse():
+    """One thread that only looks at the clock. It says in the window what a long call is doing, and it notes when the whole program
+    did not run for some seconds: the PC slept, a security program held it, or there was no processor time."""
+    told, last = {}, time.monotonic()
+    while True:
+        time.sleep(PULSE_S)
+        now = time.monotonic()
+        if now - last > STALL_S:
+            diag.event('service_stalled', seconds=round(now - last, 1))
+            c.log(f'整个服务停了 {now - last:.0f} 秒没有运行（电脑睡眠、被安全软件暂停或 CPU 占满）')
+        last = now
+        rows = diag.active()
+        for a in rows:
+            n = sum(a['elapsed_s'] >= s for s in TELL)
+            if n > told.get(a['op'], 0):
+                told[a['op']] = n
+                c.log(f'还在做 {a["tool"]}（{a["elapsed_s"]:.0f} 秒）：{stage(a["stage"])}')
+        told = {k: v for k, v in told.items() if any(a['op'] == k for a in rows)}
+
+
+STAGES = {'run': '处理文件', 'xae_queue': '排队，XAE 正在给另一个请求干活', 'xae_open': 'XAE 正在加载工程', 'xae_build': 'XAE 正在编译', 'xae_start': '正在启动或连接 XAE',
+          'human_confirm': '等这台电脑上的人点弹窗', 'wait_xae_starting': '等 XAE 启动完', 'wait_crash_report': '等 Windows 写完崩溃报告', 'xae_activate': '正在激活配置'}
+
+
+def stage(s):
+    return STAGES.get(s) or ('XAE 正在做 ' + s[4:] if s.startswith('xae_') else s)
 
 
 def run_tool(name, args):
@@ -42,7 +80,7 @@ def run_tool(name, args):
     if meta['annotations']['readOnlyHint'] or name == 'job':
         data, fail = _execute(name, meta, fn, group, args)
     else:
-        key = name + json.dumps(args, sort_keys=True, ensure_ascii=False)
+        key = sessions.key() + name + json.dumps(args, sort_keys=True, ensure_ascii=False)
         with _inflight_lock:
             entry = _inflight.get(key)
             first = entry is None
@@ -63,8 +101,37 @@ def run_tool(name, args):
             if isinstance(data, dict):
                 data = dict(data, joined_running_call=True)
     code = 'OK' if not fail else (data.get('code') if isinstance(data, dict) else 'ERR')
-    c.log(f'{c.CLIENT} {name} {code} {time.monotonic() - t0:.1f}s')
+    c.log(f'{_who()} {name} {code} {time.monotonic() - t0:.1f}s')
     return data, fail
+
+
+def _refused(name):
+    if isinstance(name, str) and offline.enabled() and c.TOOLS.get(name, (0, 0, ''))[2] == 'control':
+        return {'ok': False, 'code': 'OFFLINE_MODE', 'error': f'离线工程助手模式：不执行“{name}”',
+                'hint': offline.HOW if name in c.RUN_TOOLS else '把变更差异和检查清单交给现场工程师', 'checklist': offline.CHECKLIST}
+
+
+def run_many(calls):
+    """twincat_call: every step goes the same way as a call of its own, with the same checks, dialogs and records."""
+    rows, stopped = [], False
+    for x in calls:
+        name, args = x['tool'], x.get('arguments') or {}
+        tool = c.visible().get(name)
+        if stopped:
+            rows.append({'tool': name, 'skipped': True})
+            continue
+        if tool is None:
+            data, fail = _refused(name) or {'ok': False, 'code': 'TOOL_NOT_FOUND', 'error': f'没有这个工具：{name}', 'hint': '用 twincat_search 按关键词找；级别不够的工具也不会出现'}, True
+        elif tool[2] == 'control' or name == 'twincat_call':
+            data, fail = {'ok': False, 'code': 'CALL_DIRECTLY', 'error': f'{name} 要直接调用，不能放在 twincat_call 里'}, True
+        elif problem := c.validate(tool[0]['inputSchema'], args):
+            data, fail = {'ok': False, 'code': 'INVALID_ARGS', 'error': problem, 'parameters': c._slim(tool[0]['inputSchema'])}, True
+        else:
+            data, fail = run_tool(name, args)
+        rows.append({'tool': name, 'ok': not fail, 'result': data})
+        stopped = fail and not (tool and tool[0]['annotations']['readOnlyHint'])
+    bad = sum(r.get('ok') is False for r in rows)
+    return {'results': rows, 'failed': bad, **({'stopped': '一步没有做成，后面的没有执行'} if any(r.get('skipped') for r in rows) else {})}, bad == len(rows)
 
 
 def dispatch(msg):
@@ -98,9 +165,8 @@ def dispatch(msg):
         return err(-32601, 'Method not found')
     name = p.get('name')
     if not isinstance(name, str) or name not in c.visible():
-        if isinstance(name, str) and offline.enabled() and c.TOOLS.get(name, (0, 0, ''))[2] == 'control':
-            return resp(result=tool_result({'ok': False, 'code': 'OFFLINE_MODE', 'error': f'离线工程助手模式：不执行“{name}”',
-                                            'hint': '把变更差异和检查清单交给现场工程师', 'checklist': offline.CHECKLIST}, True))
+        if no := _refused(name):
+            return resp(result=tool_result(no, True))
         return err(-32602, 'Tool unavailable')
     args = p.get('arguments')
     if args is None:
@@ -109,6 +175,8 @@ def dispatch(msg):
     if problem:
         return resp(result=tool_result({'ok': False, 'code': 'INVALID_ARGS', 'error': problem,
                                         'hint': '用 twincat_describe 查看参数格式后重试'}, True))
+    if name == 'twincat_call':
+        return resp(result=tool_result(*run_many(args['calls'])))
     return resp(result=tool_result(*run_tool(name, args)))
 
 
@@ -120,12 +188,13 @@ def tool_result(data, fail):
 class Service(ThreadingHTTPServer):
     allow_reuse_address = False
     daemon_threads = True
-    MAX_CONNECTIONS = 32
+    MAX_CONNECTIONS = 64
 
     def __init__(self, address, peer):
         self.peer = peer
         self.slots = threading.BoundedSemaphore(self.MAX_CONNECTIONS)
         super().__init__(address, Handler)
+        c.SERVER_ADDRESS = self.server_address[:2]
 
     def server_bind(self):
         if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
@@ -150,7 +219,8 @@ class Service(ThreadingHTTPServer):
 
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], ConnectionError):     # a client that went away is normal; its job goes on
-            super().handle_error(request, client_address)
+            import traceback
+            c.log('连接出错：' + traceback.format_exc(limit=-4))        # never straight to the window: it may have stopped taking text
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -163,7 +233,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def reply(self, code, data=None):
+    def reply(self, code, data=None, session=None):
         raw = b'' if data is None else json.dumps(data, ensure_ascii=True).encode()
         if code >= 400:
             self.close_connection = True   # the request body may be unread
@@ -172,6 +242,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Allow', 'POST')
         self.send_header('Content-Type', 'application/json')
         self.send_header('Cache-Control', 'no-store')
+        if session:
+            self.send_header('Mcp-Session-Id', session)
         self.send_header('Content-Length', str(len(raw)))
         if self.close_connection:
             self.send_header('Connection', 'close')
@@ -195,6 +267,23 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(405 if self.path == '/mcp' else 404)
     do_DELETE = do_GET
 
+    def do_PUT(self):
+        """One file that file_upload has announced. The same computer, the same checks as every call; the ticket names the file."""
+        if not self.allowed():
+            return self.reply(403)
+        if not self.path.startswith('/upload/'):
+            return self.reply(404)
+        if self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length', [])) != 1:
+            return self.reply(411, {'error': '需要 Content-Length'})
+        from lib import uploads
+        try:
+            r = uploads.receive(self.path[8:], int(self.headers['Content-Length']), self.rfile.read)
+        except c.ToolError as e:
+            return self.reply({'OBJECT_NOT_FOUND': 404, 'FILE_TOO_LARGE': 413, 'OBJECT_EXISTS': 409}.get(e.code, 400), {'code': e.code, 'error': e.error, 'hint': e.hint})
+        except (ValueError, OSError):
+            return self.reply(400, {'code': 'WRITE_FAILED', 'error': '没有收到完整的文件，没有保存'})
+        self.reply(201, r)
+
     def do_POST(self):
         if not self.allowed():
             return self.reply(403)
@@ -214,10 +303,14 @@ class Handler(BaseHTTPRequestHandler):
             message = json.loads(self.rfile.read(n).decode('utf-8'))
         except (ValueError, RecursionError):
             return self.reply(400, {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32700, 'message': 'Parse error'}})
+        sid, begun = self.headers.get('Mcp-Session-Id'), None
+        if isinstance(message, dict) and message.get('method') == 'initialize':
+            sid = begun = sessions.new()
+        sessions.enter(sid)
         if isinstance(message, list):
             if not 1 <= len(message) <= 8:
                 return self.reply(400)
             result = [r for m in message if (r := dispatch(m)) is not None] or None
         else:
             result = dispatch(message)
-        self.reply(200 if result else 202, result)
+        self.reply(200 if result else 202, result, begun)

@@ -101,6 +101,7 @@ AXIS_FIELDS = (                         # element, attribute, name, unit
     ('AxisPara/Dynamic', 'Jerk', 'jerk', 'u/s³'), ('AxisPara/Dynamic', 'AccelerationMaximum', 'max_acceleration', 'u/s²'),
     ('AxisPara/Dynamic', 'DecelerationMaximum', 'max_deceleration', 'u/s²'),
     ('AxisPara/PosDiffControl', 'Enable', 'following_error_monitoring', ''), ('AxisPara/PosDiffControl', 'Range', 'following_error_limit', 'u'),
+    ('Controller/CtrPara/PosDiffControl', 'Enable', 'following_error_monitoring', ''), ('Controller/CtrPara/PosDiffControl', 'Range', 'following_error_limit', 'u'),
     ('AxisPara/PositionAreaControl', 'Enable', 'position_range_monitoring', ''), ('AxisPara/TargetPosControl', 'Enable', 'target_position_monitoring', ''),
     ('AxisPara/TargetPosControl', 'Range', 'target_position_window', 'u'), ('AxisPara/General', 'UnitName', 'unit', ''),
     ('Encoder/EncPara', 'ScaleFactorNumerator', 'scale_numerator', 'u'), ('Encoder/EncPara', 'ScaleFactorDenominator', 'scale_denominator', 'INC'),
@@ -313,6 +314,8 @@ def boxes(cfg, pdo=True):
                 d.update(pdo_count=len(pdos), active_pdos=[k['name'] for k in active], startup_list=startup)
                 if pdo:
                     d['pdos'] = active
+                if pdo == 'all':
+                    d['idle_pdos'] = [k for k in pdos if not k['active']]
                 d['links'] = linked(pth)
             out.append(d)
             walk(b, pth, dev, dis)

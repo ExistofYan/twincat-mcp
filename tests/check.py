@@ -294,11 +294,14 @@ def tests(s):
     a = call('xae_activate')
     check(a['activated'] and POPUPS and POPUPS[0][0] == '激活配置' and a['runtime']['plc']['state'] == 'RUN', 'activate after clean build, popup shown')
     call('plc_update_code', file=mainf, implementation='nCycles := nCycles + 3;')
-    check(err('xae_activate') == 'BUILD_REQUIRED', 'edit after build blocks deployment')
+    POPUPS.clear()
+    a = call('xae_activate')
+    check(a['activated'] and len(POPUPS) == 1 and call('xae_status')['last_build']['stale'] is False, 'edit after build: built again, then activated')
     call('plc_update_code', file=mainf, implementation='nCycles := SYNTAX_ERROR;')
     call('xae_open', solution='workspace/T1/DemoMachine.sln')
-    check(err('xae_activate') == 'BUILD_REQUIRED', 'reopen resets build state')
-    b = call('xae_build')
+    POPUPS.clear()
+    check(err('xae_activate') == 'BUILD_FAILED' and not POPUPS, 'a project with errors is not activated')
+    b = call('xae_build', clean=True)
     check(not b['success'] and b['counts']['error'] == 1, 'build reports error')
     check(err('xae_plc_login') == 'BUILD_FAILED', 'failed build blocks login')
     call('plc_update_code', file=mainf, implementation='nCycles := nCycles + 1;')
@@ -369,7 +372,7 @@ def tests(s):
     call('plc_change', project=sln, changes=[{'op': 'update', 'name': 'MAIN', 'implementation': 'nCycles := nCycles + 1;'}], build=False)
     POPUPS.clear()
     dp = call('plc_deploy')
-    check(dp['built'] and dp['activated'] and dp['login'] and dp['runtime']['plc']['state'] == 'RUN', 'plc_deploy builds if needed, activates, downloads')
+    check(dp['built'] and dp['activated'] and dp['verdict'] == 'RUNNING' and dp['plcs'][0]['executing'] and dp['runtime']['plc']['state'] == 'RUN', 'plc_deploy builds if needed, activates, runs the PLC')
     check(len(POPUPS) == 1 and POPUPS[0][0] == '部署到 PLC', 'deploy asks only once')
     nc = call('plc_change', project=sln, changes=[{'op': 'update', 'name': 'MAIN', 'implementation': 'nCycles := 0;'}], new_copy=True, build=False)
     check(nc['workspace'] != 'workspace/T1' and not nc['reused_copy'], 'new_copy creates a fresh working copy')
@@ -398,11 +401,14 @@ def tests(s):
     check(call('xae_rename_item', path='TINC^NC-Task 1 SAF^Axes^Axis2', name='AxisY')['name'] == 'AxisY', 'rename item')
     check(call('xae_delete_item', path='TINC^NC-Task 1 SAF^Axes^AxisY')['deleted'], 'delete item')
     check(err('xae_delete_item', path='TINC^NC-Task 1 SAF^Axes^Nope') == 'OBJECT_NOT_FOUND', 'delete missing item')
+    check(err('io_scan', target='devices') == 'NOT_CONFIG', 'io_scan refuses while TwinCAT is in Run')
+    monitor.BACKEND.states[10000] = 15
     sc = call('io_scan', target='devices')
     check(sc['found'][0]['ItemSubType'] == '111', 'io_scan devices')
     fd = call('io_add_found', index=0, name='EtherCAT Master')
     check(fd['path'] == 'TIID^EtherCAT Master', 'io_add_found')
     bx = call('io_scan', target='boxes', device='TIID^EtherCAT Master')
+    monitor.BACKEND.states[10000] = 5
     check(bx['boxes'][0]['name'] == 'Term 1 (EK1100)', 'io_scan boxes')
     check(err('io_add', kind='box', name='Term 2') == 'INVALID_ARGS', 'box needs parent + product')
     call('io_add', kind='box', name='Term 2 (EL1008)', parent='TIID^EtherCAT Master', product='EL1008-0000-0017')
@@ -550,7 +556,7 @@ def tests(s):
     check(err('ads_write', writes=[{'symbol': 'MAIN.nCount', 'value': -1}]) == 'VALUE_INVALID' and not POPUPS, 'range error before any popup')
     check(err('ads_write', writes=[{'symbol': 'MAIN.sName', 'value': 'x' * 30}]) == 'VALUE_INVALID', 'string length checked')
     check(err('ads_write', writes=[{'symbol': 'MAIN.stData', 'value': 1}]) == 'TYPE_UNSUPPORTED', 'struct write refused')
-    check(err('ads_write', writes=[{'symbol': 'MAIN.eState', 'value': 'Running'}]) == 'VALUE_INVALID', 'enum needs integer')
+    check(err('ads_write', writes=[{'symbol': 'MAIN.eState', 'value': 'Running'}]) == 'VALUE_INVALID', 'a target that gives no enumeration names needs the integer')
     c.settings()['control']['write_deny'] = ['GVL_IO.*']
     check(err('ads_write', writes=[{'symbol': 'GVL_IO.bLampRun', 'value': True}]) == 'WRITE_NOT_ALLOWED', 'deny list')
     c.settings()['control']['write_deny'] = []
@@ -611,7 +617,11 @@ def main():
     winobs.PROVIDER = fake_desktop.Desktop(tmp / 'fake_rot')
     c.settings()['offline_mode'] = False       # the runtime functions are tested against simulators; offline mode has its own section
     c.settings()['xae']['busy_wait_s'] = 2
-    automation.SETTLE_S = 0
+    c.settings()['tool_list'] = 'full'         # what is listed by default is tested in check_v50
+    automation.SETTLE_S = automation.PLC_RELOAD_S = 0
+    from fake_machine import FAST
+    from tools import bringup
+    bringup.T.update(FAST)
     os.environ['FAKE_XAE_SAMPLE'] = str(c.ROOT / 'projects' / 'DemoMachine')
     global tmp_ext
     tmp_ext = tmp / 'ext'
@@ -630,12 +640,13 @@ def main():
             try:
                 import importlib
                 only = os.environ.get('TCMCP_SELFTEST')            # one part while working on it, for example check_v36
-                if not only:
+                only = [x for x in (only or '').split(',') if x]   # several with commas; core is this file
+                if not only or 'core' in only:
                     tests(s)
-                for part in [only] if only else ['check_v3', 'check_v31', 'check_v32', 'check_v33', 'check_v34', 'check_v35', 'check_v36', 'check_v37', 'check_v38', 'check_v39', 'check_v40', 'check_v41', 'check_bank']:
+                for part in [x for x in only if x != 'core'] if only else ['check_v3', 'check_v31', 'check_v32', 'check_v33', 'check_v34', 'check_v35', 'check_v36', 'check_v37', 'check_v38', 'check_v39', 'check_v40', 'check_v41', 'check_v42', 'check_v43', 'check_v44', 'check_v45', 'check_v46', 'check_v47', 'check_v48', 'check_v48b', 'check_v49', 'check_v50', 'check_v51', 'check_bank']:
                     importlib.import_module(part).run(sys.modules[__name__], s)
                 if only:
-                    return print('\nPASS', count, 'checks of', only)
+                    return print('\nPASS', count, 'checks of', ','.join(only))
             finally:
                 s.shutdown()
                 t.join()

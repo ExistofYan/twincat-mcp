@@ -15,13 +15,43 @@
 ## 最快的做法：motion_project（级别 2）
 一次调用完成下面“分步流程”的全部内容，检查一项不少：任务周期 → 模板 → 源码、MC 引脚和画面检查 → 离线测试 → 编译 → 主站和驱动器 → NC 轴和绑定 → 轴参数 → TargetVisu → 清理后重新编译 → 读回链接。
 - name 新建工程，或 project 给工作副本的 .sln。已有工程不给 cycle_ms 就不改周期。
-- axes：每根轴 {name, drive, drive_type, channel, settings}。不给 drive 是仿真轴。io：要新建的耦合器和驱动器，按顺序，parent 可写前面 io 里的名称；同名的已存在就沿用。
+- axes：每根轴 {name, drive, drive_type, channel, settings, motor}。不给 drive 是仿真轴。io：要新建的耦合器和驱动器，按顺序，parent 可写前面 io 里的名称；同名的已存在就沿用。
 - settings：[{"node":"Enc","values":{"元素路径":值}}]，元素名必须先用 xae_item_xml 看过，数值来自手册。第一次不知道元素名就先不给，做完再用 xae_set_values 写，然后 xae_build。
 - 用 job 提交，直接调用可能因为编译时间长而超时。
 - 不通过会停在那一步，返回 failed_step、steps（每步用时）和原因。改正后用 project=…、其余参数不变再调用，已建好的会沿用，没有改过的检查、测试和第一次编译不重做；最后的清理重编和读回每次都做。用 job 时用原来的 request_key 加 retry=true。
 - 确定前面没问题、只想从某步往后做：start_at=build、hardware、bind、screen 或 final。源码改过就不要用 start_at，否则会跳过离线检查。
 - 新增一根轴时，程序要重新生成：加 overwrite=true，会覆盖模板对象里手工改过的内容，先问用户。
 - 返回的 todo 是还没做的事，原样告诉用户；evidence=MOCK 表示模拟环境。
+
+## PLC 直接控制驱动器：servo_project（级别 2）
+不经 NC，PLC 任务 1 ms，直接读写驱动器的 PDO。一次做完新建工程、扫描、补 PDO、程序、画面、测试、编译、链接，见 SKILL.md 流程 P 第 0 条。
+- 生成：GVL_Pdo（每根轴的过程数据，变量名末尾是轴号）、GVL_Drive（指令 stCmdN、参数 stParN、状态 stStateN、设置 stSetupN、SDO）、PRG_ServoAxes、PRG_Servo（由 MAIN 调用），画面 Visu_ServoMain、Visu_ServoN、Visu_ServoPdo、Visu_ServoSdo，曲线 Scope_ServoN，测试 tests/servo402.json。
+- 需要的对象：6040、6041、6060、6061 和按模式的 607A、60FF、6071、6064、606C、6077。只查和补 PDO 用 pdo_setup（先 dry_run）。要 CST 时三种都查，因为停止时用 CSV 减速。
+- 每根轴从仿真电机起步。bScaleChecked 没有确认就不能关掉仿真使能。每度脉冲数、限值取自手册或用户，不编。
+- SDO 写入要先允许、轴要断开使能；限值、增益、保存参数、固件、PDO 对象被程序拒绝，不要绕过。
+- 同一台驱动器已经接在 NC 轴上时返回 IN_USE：两种方式只选一种。
+- 换 modes、axes 或重新生成用 overwrite=true，会覆盖 GVL_Drive 里改过的参数，先告诉用户。
+
+## 接真实电机：drive_info → drive_setup（级别 2）→ 现场的人使能
+drive 就是驱动器：NC 轴每个周期给目标位置，驱动器控制电机电流去跟随，再送回编码器位置。NC 轴和驱动器之间要配三样：链接、标度、工作模式。
+1. drive_info(project)：驱动器是哪一类、几个通道、CSP/CSV 能不能用、接在哪根轴、todo 里是还差的事。用户问“drive 是什么”先用它再解释。
+2. 向用户要四个数，缺一个都不要猜：
+   | 字段 | 从哪里来 |
+   |---|---|
+   | counts_per_motor_rev | 驱动器手册或 0x608F；20 位编码器是 1048576，不是 20 |
+   | gear_ratio | 减速机铭牌，电机转数 / 输出转数；不是整数时再给 gear_output_turns |
+   | units_per_output_rev | 旋转轴 360，丝杠填导程 |
+   | motor_max_rpm | 电机铭牌和驱动器限制中较小的 |
+3. drive_setup(axis="Axis 1", drive="TIID^…^Drive 1", plc_variable="GVL_Axis.stAxis1", motor={…}, dry_run=true)，把 calculation 给用户核对，再去掉 dry_run。
+   例：20 位编码器、减速比 101、旋转轴、3000 rpm → 标度 360 / 105906176，电机一圈 3.564356°，最大 178.217822°/s。
+   - 可选：max_velocity、jog_fast、jog_slow、acceleration、deceleration、jerk、soft_min 和 soft_max、invert、mode（默认 CSP）。用户没给就不写，速度除外：超过新最大速度的点动速度会自动降下来。
+   - 驱动器类型自动识别；认不出时看手册给 interface。
+   - result：CONFIGURED 全部读回一致；INCOMPLETE 看 todo；PARTIAL 有没生效的，看 problems，不能说配好了。
+   - 参数要在链接之后写，本工具已经按这个顺序做。手动做时也要先链接再写标度。
+4. xae_build。激活用运行命令（runtime.md），使能和第一次转动只由现场的人做。把 on_site 按顺序原样给用户：第一条是不使能时手转一圈，核对位置变化的数字。
+5. 现场上电后，级别 3 用 drive_status(slave=1001, counts_per_motor_rev=…)：只读状态字、模式、故障码，核对标度。scaling_matches=false 时不要使能。
+增益、跟随误差上限、抱闸、转矩限制只报告现状，不建议数值，不改。倍福驱动器的电机型号在 Drive Manager 2（TE5950）里选；第三方驱动器用厂家软件。
+在 motion_project 里可以给 axes=[{drive, motor:{…}}]，一次建好并配好；motor 不对会在建工程之前就停下。
 
 ## 分步流程
 1. 工程：用户的工程用 project_checkout；没有工程就 tc_new_project（级别 2）。
@@ -34,10 +64,10 @@
 6. 级别 2：xae_open → tc_task_set(task="PlcTask", cycle_ms=2) → xae_build，verdict 为 SUCCESS 才往下。
 7. nc_add_axis(name="Axis 1")，再 io_add 加主站和驱动器（型号向用户要）。
 8. nc_axis_link(axis="Axis 1", plc_variable="GVL_Axis.stAxis1", drive="TIID^…^Drive 1", drive_type="CANopen-DS402")
-   - PLC 要先编译过，否则找不到变量。倍福 AX5000 等 SoE 驱动器不给 drive_type。没有硬件就不给 drive，轴按仿真轴运行。
+   - PLC 要先编译过，否则找不到变量。倍福 AX5000（SoE）给 drive_type="Sercos"，倍福伺服端子不给。没有硬件就不给 drive，轴按仿真轴运行。
    - 返回 plc_linked、drive_linked；PARTIAL 说明有一边没接上，看 not_linked 和 drive_note。
    - 只给 axis 可以查看现在接了什么。
-9. 轴参数：xae_item_xml 看结构，xae_set_values 写。每圈单位、脉冲数、最大速度、软限位、跟随误差上限都向用户或手册要，不要编。
+9. 轴参数：接真实驱动器用 drive_setup，一次做完第 7–9 步。单独改用 xae_item_xml 看结构，xae_set_values 写。每圈单位、脉冲数、最大速度、软限位、跟随误差上限都向用户或手册要，不要编。
 10. 再 xae_build，然后 xae_visu_create(kind="target_visu") 才能全屏显示画面。
 11. 交付：对象清单、画面里能写的变量、还没做的事。激活、下载、使能由现场工程师做（规则 6）。
 

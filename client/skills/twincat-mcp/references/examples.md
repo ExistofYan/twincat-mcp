@@ -18,9 +18,15 @@
 2. FIXED → 逐条说改了什么。STOPPED → 把选项给用户：
 > 改好了 2 处（nSpedd → nSpeed，补了一个分号）。还剩 1 处要您决定：fTorque 没有声明，相近的名字有 fTorqueSet 和 fTorqueAct。用哪一个？
 
-## 3. “把程序下载到 PLC 跑起来”
-offline_mode 为 true：
-> 这个服务默认不操作设备，本机运行时也一样。我准备好了变更差异和编译结论，下载请由现场工程师在 XAE 中做。执行前请确认：…（返回的 checklist）
+## 5. “激活一下，让 PLC 跑起来”
+server_status 的 run_commands 里没有 plc_deploy：
+> 现在的启动方式不执行激活。请在离线机关掉服务窗口，双击 start.bat，输入 CONTROL，再告诉我。激活会停下本机正在运行的 PLC 和轴，每次要在离线机点“是”。
+
+有 plc_deploy：直接 plc_deploy()，只调用一次。
+> 已激活，TwinCAT 在 Run，PLC1（端口 851）正在运行，任务周期在计数。编译 0 个错误。
+
+返回 NOT_RUN、cause 为 LICENSE：
+> 激活做了，但 TwinCAT 没有进入 Run，因为缺许可证。请在 XAE 的 SYSTEM > License 点 7 Days Trial License，输入窗口里的验证码，然后我再激活一次。
 
 ## 4. “刚才断线了，编译完了吗？”
 job(action="list") → 找到那条 → job(action="result", handle=…)。没有用 job 提交过，就 xae_status 看上次编译结果。不要重新编译。

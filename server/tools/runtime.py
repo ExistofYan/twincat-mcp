@@ -84,7 +84,17 @@ def io_devices_online():
 def _master(netid):
     if netid:
         return netid
-    for d in _io_devices():
+    state = client().state(ads.PORT_SYSTEM)['state']
+    if state != 'RUN':
+        raise c.ToolError('OBJECT_NOT_FOUND', f'TwinCAT 现在是 {state} 模式，EtherCAT 主站没有运行', '激活含 EtherCAT 主站的配置后再读；只看工程里的配置用 tc_config')
+    none = c.ToolError('OBJECT_NOT_FOUND', '运行中的配置里没有 EtherCAT 主站（TwinCAT 是 RUN，和 PLC 是否运行无关）', '工程里有主站时看它是否被停用、改动是否已激活；没有时用 io_add(kind="ethercat_master") 或 io_scan 添加')
+    try:
+        devices = _io_devices()
+    except c.ToolError as e:
+        if e.code in ('ADS_TIMEOUT', 'TIMEOUT'):
+            raise
+        raise none
+    for d in devices:
         nid = d.get('netid')
         if not nid or d.get('error'):
             continue
@@ -93,7 +103,7 @@ def _master(netid):
             return nid
         except ads.AdsError:
             continue
-    raise c.ToolError('OBJECT_NOT_FOUND', '没有找到运行中的 EtherCAT 主站', '用 io_devices_online 查看设备，或指定 master_netid')
+    raise none
 
 
 @c.tool('ethercat_status', 'EtherCAT 在线诊断：主站状态位、从站数量、每个从站的地址、状态（OP/SAFEOP/PREOP/INIT）、错误标志、厂商号/产品号/版本。',
@@ -208,19 +218,19 @@ TASK = ['TaskName', 'CycleTime', 'Priority', 'LastExecTime', 'CycleCount', 'Cycl
 def plc_info(port=851):
     cl = client()
 
-    def get(name):
-        try:
-            return cl.read(port, name)[1]
-        except c.ToolError as e:
-            if e.code == 'RUNTIME_UNREACHABLE':
-                raise
-            return None
-    app = {k: v for k in APP if (v := get('TwinCAT_SystemInfoVarList._AppInfo.' + k)) is not None}
+    def get(prefix, names):
+        found = cl.info_many(port, [prefix + k for k in names])
+        for e in found:
+            if isinstance(e, c.ToolError) and e.code == 'RUNTIME_UNREACHABLE':
+                raise e
+        have = [(k, e) for k, e in zip(names, found) if not isinstance(e, c.ToolError)]
+        return {k: v for (k, _), v in zip(have, cl.read_many(port, [e for _, e in have])) if not isinstance(v, c.ToolError)}
+    app = get('TwinCAT_SystemInfoVarList._AppInfo.', APP)
     if not app:
         raise c.ToolError('SYMBOL_NOT_FOUND', '读不到 TwinCAT_SystemInfoVarList', '确认 PLC 已下载并运行；端口是否正确')
     tasks = []
     for i in range(1, min(int(app.get('TaskCnt') or 1), 8) + 1):
-        t = {k: v for k in TASK if (v := get(f'TwinCAT_SystemInfoVarList._TaskInfo[{i}].{k}')) is not None}
+        t = get(f'TwinCAT_SystemInfoVarList._TaskInfo[{i}].', TASK)
         if t:
             for k in ('CycleTime', 'LastExecTime'):
                 if type(t.get(k)) is int:

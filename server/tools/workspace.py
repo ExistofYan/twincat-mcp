@@ -1,12 +1,12 @@
 """L1: working copies in workspace/ — check out, create/modify/remove PLC objects.
 
-Originals in projects/ are never modified. Every change only touches workspace/ and is
-recorded in output/audit.log. Removed files are moved to workspace/_trash/, not deleted.
+Originals in projects/ are never modified. Every change only touches workspace/, or a project that the person has
+released for changes in place (project_attach), and is recorded in output/audit.log. Removed files are moved to workspace/_trash/, not deleted.
 """
 import os, re, json, shutil, time, hashlib
 from pathlib import Path
 import common as c
-from lib import fs, st, tcobj, plclibs, plcproj, history
+from lib import fs, st, tcobj, plclibs, plcproj, history, loadcheck
 from tools.projects import find_plcproj
 from tools.generate import make, VARS
 
@@ -17,8 +17,8 @@ DEFAULT_FOLDER = {'PROGRAM': 'POUs', 'FUNCTION_BLOCK': 'POUs', 'FUNCTION': 'POUs
 WS = c.S('工作区中的路径（以 workspace/ 开头）')
 
 
-def touched():
-    c.STATE['changed_at'] = time.time()
+def touched(project=None):
+    c.touched(project)
 
 
 def need_ws(rel):
@@ -73,7 +73,7 @@ def checkout(source, name=None):
     meta = {'source': fs.rel_of(src), 'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'files': len(files)}
     (dest / '.tcmcp_checkout.json').write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding='utf-8')
     slns = sorted(fs.rel_of(x) for x in dest.rglob('*.sln'))
-    touched()
+    touched(dest_name)
     return {'workspace': 'workspace/' + dest_name, 'source': meta['source'], 'files': len(files),
             'bytes': total, 'solutions': slns, 'next': '用 plc_project_tree 查看结构；修改后用 xae_open + xae_build 编译验证'}
 
@@ -86,6 +86,8 @@ def ws_list():
     for d in sorted(base.iterdir()):
         if not d.is_dir() or d.name.startswith(('.', '_')) or fs.linked(d):
             continue
+        if d.name in fs.links():
+            continue
         meta = {}
         try:
             meta = json.loads((d / '.tcmcp_checkout.json').read_text(encoding='utf-8'))
@@ -93,6 +95,9 @@ def ws_list():
             pass
         out.append({'workspace': 'workspace/' + d.name, 'source': meta.get('source'), 'time': meta.get('time'),
                     'solutions': sorted(fs.rel_of(x) for x in d.rglob('*.sln') if not fs.linked(x))[:10]})
+    for name, d in sorted(fs.links().items()):
+        out.append({'workspace': 'workspace/' + name, 'in_place': str(d), 'time': fs.link_rows()[name].get('time'),
+                    'solutions': [f'workspace/{name}/{x.name}' for x in sorted(d.glob('*.sln'))][:10] if d.is_dir() else [], **({} if d.is_dir() else {'missing': True})})
     return {'workspaces': out}
 
 
@@ -270,10 +275,14 @@ def library(project, action, name=None, version='*', vendor='Beckhoff Automation
 
 
 def _ws_dir(name):
+    if re.fullmatch(r'[^/\\@]+', name.strip()):            # only the name of the copy
+        name = 'workspace/' + name.strip()
     area, chunks = fs.split(name)
+    if area == 'workspace' and len(chunks) > 1:              # a file in it, such as the .sln
+        chunks = chunks[:1]
     if area != 'workspace' or len(chunks) != 1:
         raise c.ToolError('INVALID_ARGS', '请给出工作副本，如 workspace/DemoMachine_20261221_101500')
-    d = fs.AREAS['workspace'] / chunks[0]
+    d = fs.place(chunks[0])
     if not d.is_dir() or fs.linked(d) or chunks[0].startswith(('_', '.')):
         raise c.ToolError('FILE_NOT_FOUND', '没有这个工作副本：' + name, '用 workspace_list 查看')
     return d, chunks[0]
@@ -294,13 +303,15 @@ def export(workspace, save_to=None):
             if f.is_file() and not fs.linked(f) and f.name != '.tcmcp_checkout.json' and not any(p.startswith('.vs') for p in f.relative_to(d).parts):
                 z.write(f, (name + '/' + f.relative_to(d).as_posix()))
                 n += 1
-    return dict({'zip': str(out), 'files': n, 'bytes': out.stat().st_size}, **outside.deliver(out, goal))
+    return dict({'zip': str(out), 'file': 'output/' + out.name, 'files': n, 'bytes': out.stat().st_size, 'open_again': f'project_open_archive(file="output/{out.name}")'}, **outside.deliver(out, goal))
 
 
 @c.tool('workspace_delete', '删除一个不再需要的工作副本：移到 workspace/_trash（不是真删除）。如果 XAE 正打开它，先 xae_close。',
         ('workspace',), params={'workspace': c.S('工作副本，如 workspace/CSP_Demo')}, group='workspace', readonly=False, destructive=True)
 def delete(workspace):
     d, name = _ws_dir(workspace)
+    if name in fs.links():
+        raise c.ToolError('PATH_NOT_ALLOWED', '这是用户的原工程，不能删除', '不再直接修改它时用 project_attach(detach="workspace/' + name + '")，文件不动')
     if c.STATE.get('solution') and c.STATE['solution'].startswith('workspace/' + name + '/'):
         raise c.ToolError('FILE_LOCKED', 'XAE 正打开这个副本', '先 xae_close')
     trash = fs.AREAS['workspace'] / '_trash' / time.strftime('%Y%m%d_%H%M%S')
@@ -426,7 +437,7 @@ def rename_object(project, name, new_name=None, folder=None):
     links = 0
     for ts in [] if new_name == old else fs.resolve(pp)[1].parents[1].rglob('*.tsproj') if len(fs.resolve(pp)[1].parents) > 1 else []:
         try:
-            links += len(re.findall(r'[>^]' + re.escape(old) + r'\.', ts.read_text(encoding='utf-8-sig', errors='replace'), re.I))
+            links += len(re.findall(r'[>^]' + re.escape(old) + r'\.', fs.text_of(ts), re.I))
         except OSError:
             pass
     files = []
@@ -607,6 +618,8 @@ def _sha(p):
         group='workspace', readonly=False, destructive=True)
 def writeback(workspace, apply=False, target=None, skip_build_check=False):
     d, name = _ws_dir(workspace)
+    if name in fs.links():
+        raise c.ToolError('NO_CHANGES', '这个工程是直接修改的，改动已经在原文件里，不需要写回', '看改了什么用 workspace_history，撤销用 workspace_undo')
     try:
         meta = json.loads((d / '.tcmcp_checkout.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -658,6 +671,12 @@ def writeback(workspace, apply=False, target=None, skip_build_check=False):
             t = dest / r
             t.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(mine[r], t)
+            data = t.read_bytes()
+            if t.suffix.lower() in loadcheck.PROJECT and not fs.is_utf8(data):         # XAE saved it in GBK: the original gets UTF-8
+                try:
+                    t.write_bytes(fs.decode(data)[0].encode('utf-8'))
+                except UnicodeError:
+                    pass
         for r in deleted:
             (dest / r).unlink()
     except PermissionError as e:

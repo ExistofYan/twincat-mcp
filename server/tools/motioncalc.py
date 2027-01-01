@@ -49,7 +49,8 @@ def _scaling(p):
         g = p['given_factor']
         ratio = g / k
         why = [t for v, t in ((p['gear_ratio'], '少除了一次减速比'), (1 / p['gear_ratio'], '多除了一次减速比'), (4, '计数口径差 4 倍（线数和 4 倍频）'), (.25, '计数口径差 4 倍（线数和 4 倍频）'), (-1, '方向相反'), (360, '角度和圈数混用'), (1 / 360, '角度和圈数混用')) if abs(ratio / v - 1) < 1e-6]
-        out['check'] = {'given_factor': g, 'expected': r(k, 15), 'ratio': r(ratio), 'match': abs(ratio - 1) < 1e-9 or abs(ratio - 1) < 1e-6, **({'likely': why} if why else {})}
+        match = abs(ratio - 1) < 1e-6
+        out['check'] = {'given_factor': g, 'expected': r(k, 15), 'ratio': r(ratio), 'match': match, **({'likely': why} if why and not match else {})}
     return out
 
 

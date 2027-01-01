@@ -15,7 +15,7 @@ NAME = c.S('画面名', 63, pattern=r'[A-Za-z_]\w*')
 NUM = {'type': 'number'}
 EXPR = lambda d: c.S(d, 240, min_len=0)
 ACTION = c.O({'action': c.S('动作', enum=tuple(visu.ACTIONS)), 'event': c.S('默认 OnMouseClick', enum=visu.EVENTS), 'visu': c.S('open_visu 的目标画面', 80),
-              'variable': EXPR('write/toggle 的变量'), 'min': EXPR('write 下限'), 'max': EXPR('write 上限'), 'title': c.S('输入框标题', 80),
+              'variable': EXPR('write/toggle 的变量'), 'min': EXPR('write 下限'), 'max': EXPR('write 上限'), 'title': c.S('输入的说明：写进控件的 tooltip，不写进对话框标题。只有变量名才作为标题', 200),
               'input': c.S('输入方式', enum=('Default', 'Numpad', 'Keypad')), 'password': c.B('输入时遮盖'), 'code': c.S('st 动作的 ST 代码', 4000),
               'language': c.S('语言名', 40)}, ('action',))
 _P = {'x': NUM, 'y': NUM, 'width': NUM, 'height': NUM, 'x2': NUM, 'y2': NUM, 'variable': EXPR('绑定变量（灯、开关、滑块、仪表、下拉框等）'),
@@ -59,7 +59,8 @@ class Ctx:
                 self.lists[stem.upper()] = inc
             elif low.endswith('.tcipo'):
                 self.pools[stem.upper()] = inc
-        self.pages, self._rows, self._new_rows, self._model = {}, None, [], None
+        self.pages, self._rows, self._new_rows, self._model, self.unicode_added = {}, None, [], None, False
+        self._top = None
 
     def rel(self, inc):
         return self.files.join(self.pp, inc)
@@ -103,15 +104,18 @@ class Ctx:
         for r in self.rows() + self._new_rows:
             if r['text'] == text and r['id'] and r['id'].isdigit():
                 return r['id']
-        used = [int(r['id']) for r in self.rows() + self._new_rows if r['id'].isdigit()]
-        for n in self.names():
-            try:
-                p = self.page(n)
-            except c.ToolError:
-                continue
-            for e in p.elements:
-                used += [int(v) for v in re.findall(r'<v n="Id">(?:823443203|3438453433|2750573338)L</v>\s*<v n="Value">"(\d+)"', e.text)]
-        nid = str(max(used, default=0) + 1)
+        if self._top is None:                              # ids already used on a page count too; read once, then only counted on
+            used = [0]
+            for n in self.names():
+                try:
+                    p = self.page(n)
+                except c.ToolError:
+                    continue
+                for e in p.elements:
+                    used += [int(v) for v in re.findall(r'<v n="Id">(?:823443203|3438453433|2750573338)L</v>\s*<v n="Value">"(\d+)"', e.text)]
+            self._top = max(used)
+        self._top = max([self._top] + [int(r['id']) for r in self.rows() + self._new_rows if r['id'].isdigit()]) + 1
+        nid = str(self._top)
         self._new_rows.append({'id': nid, 'text': text})
         return nid
 
@@ -186,6 +190,12 @@ class Ctx:
         self._rows, self._new_rows = rows, []
 
     def save_project(self, before):
+        """Pages with Chinese never leave here without Unicode strings."""
+        if c.settings()['xae'].get('auto_unicode', True) and self.visus and not unicode_state(self)['on'] and wide_files(self):
+            try:
+                self.unicode_added = add_unicode(self)
+            except c.ToolError as e:               # visu_check names it; the page itself is still written
+                c.log('没有自动启用 Unicode：' + e.error)
         if self.text != before:
             fs.save(self.pp, self.text, self.pinfo)
 
@@ -209,22 +219,115 @@ def repair_pages(project):
             x.save_page(n)
             fs.mark(x.rel(x.visus[n.upper()]), 'structure')
             out[n] = {k: rows.count(k) for k in ('style', 'font') if k in rows}
+    before = x.text
+    x.save_project(before)
+    if x.unicode_added:
+        out['(工程)'] = {'unicode': 1}
     if out:
         touched()
     return out
 
 
-UNICODE_HELP = ('在 XAE 中双击 Visualization Manager，勾选 Use Unicode strings（使用 Unicode 字符串）并保存；'
-                '再用 visu_manager(unicode=true) 或在 PLC 工程属性 Compile 页的 Compiler defines 中加 VISU_USEWSTRING；最后重新编译、下载。两处要一致，只改一处编译会报 inconsistent Unicode settings')
+UNICODE = 'VISU_USEWSTRING'
+WIDE = re.compile(r'[^\x00-\xff]')           # these characters need Unicode strings: a STRING keeps them as code page bytes, shown as Western letters
+UNICODE_FIX = 'visu_manager(unicode=true) 或直接 xae_build 会自动启用 Unicode（勾选项和编译定义 ' + UNICODE + '）；之后必须清理重编，再由用户重新激活并下载（不能只做在线修改）'
+_TEXT_SEEN = {}
+
+
+def defines_of(text):
+    d = re.search(r'<CompilerDefines>([^<]*)<', text)
+    return [k.strip() for k in (d[1] if d else '').split(',') if k.strip()]
 
 
 def unicode_state(x):
-    """{manager, define}: the two places that decide whether pages work with Unicode strings."""
-    m = re.search(r'<v n="UseUnicodeStrings"[^>]*>([^<]*)</v>', fs.load(x.rel(x.manager))[0]) if x.manager else None
-    v = (m[1] if m else '').strip('"')
-    d = re.search(r'<CompilerDefines>([^<]*)<', x.text)
-    return {'manager': v or None, 'manager_on': bool(v) and v.lower() not in ('undefined', 'false', '0', 'no', 'off', 'disabled'),
-            'define': 'VISU_USEWSTRING' in re.split(r'[\s,;]+', d[1] if d else '')}
+    """{option, define, on}: the check box "Use Unicode strings" (kept in the .plcproj) and the compiler define. Both are needed."""
+    option, define = plcproj.visu_unicode(x.text), UNICODE in defines_of(x.text)
+    return {'option': bool(option), 'define': define, 'on': bool(option and define)}
+
+
+def _wide(rel):
+    """Does this page or text list hold characters that need Unicode strings? Kept per file state: asked before every load and build."""
+    p = fs.resolve(rel, must_exist=False)[1]
+    if not p.exists():
+        return False
+    s = p.stat()
+    key = (s.st_mtime_ns, s.st_size)
+    old = _TEXT_SEEN.get(str(p))
+    if not old or old[0] != key:
+        old = _TEXT_SEEN[str(p)] = (key, bool(WIDE.search(re.sub(r'(?s)<!--.*?-->', '', fs.load(rel)[0]))))
+    return old[1]
+
+
+def wide_files(x):
+    """Pages and text lists with characters that need Unicode strings."""
+    rows = list(x.visus.items()) + [(k, i) for k, i in x.lists.items()] + ([('GlobalTextList', x.gtl)] if x.gtl else [])
+    return [re.split(r'[\\/]', i)[-1].rsplit('.', 1)[0] for _, i in rows if _wide(x.rel(i))]
+
+
+def add_unicode(x):
+    """Set both places in x.text. True when something was missing."""
+    before = x.text
+    if UNICODE not in defines_of(x.text):
+        from tools import system
+        x.text = system.with_properties(x.text, {'compiler_defines': defines_of(x.text) + [UNICODE]})
+    try:
+        x.text = plcproj.set_visu_unicode(x.text)
+    except c.ToolError:
+        x.text = before                 # never only one of the two: that does not compile
+        raise
+    return x.text != before
+
+
+def unicode_for(solution):
+    """Before XAE loads or builds a solution: every PLC whose pages hold Chinese gets Unicode strings. Returns the projects changed."""
+    if not c.settings()['xae'].get('auto_unicode', True) or fs.split(solution)[0] != 'workspace':
+        return []
+    d, done = fs.resolve(solution)[1].parent, []
+    for p in sorted(d.rglob('*.plcproj')):
+        if fs.linked(p) or any(k.startswith(('_', '.')) for k in p.relative_to(d).parts):
+            continue
+        try:
+            x = Ctx(fs.rel_of(p), True)
+            before = x.text
+            if x.visus and not unicode_state(x)['on'] and wide_files(x):
+                x.save_project(before)
+        except c.ToolError as e:                   # a broken project is reported by the load itself
+            c.log(f'检查画面中文时跳过 {p.name}：{e.error}')
+            continue
+        if x.text != before:
+            touched()
+            done.append(x.pp)
+            c.log(f'{p.name} 的画面有中文，已启用 Unicode（{UNICODE}）')
+    return done
+
+
+_LITERAL = re.compile(r"(?s)\(\*.*?\*\)|/\*.*?\*/|//[^\n]*|\{[^}\n]*\}|\"(?:\$.|[^\"$\n])*\"|('(?:\$.|[^'$\n])*')|(;)|([A-Za-z_]\w*)\s*(?:\[[^\]\n]*\]\s*)?(?::(?!=)[^;=\n]*)?:=")
+
+
+def wide_strings(x):
+    """{NAME: file} of the variables that get a '...' literal with Chinese. A STRING on a page is not repaired by Unicode strings."""
+    out = {}
+    for i in x.info['compiles']:
+        inc = i['include']
+        if not inc.lower().endswith(('.tcpou', '.tcgvl', '.tcdut')):
+            continue
+        rel = x.rel(inc)
+        try:
+            t = x.files.load(rel)[0]
+        except c.ToolError:
+            continue
+        if not WIDE.search(t):
+            continue
+        for cd in re.findall(r'(?s)<!\[CDATA\[(.*?)\]\]>', t):
+            name = None
+            for m in _LITERAL.finditer(cd):
+                if m[3]:
+                    name = m[3]
+                elif m[2]:
+                    name = None
+                elif m[1] and name and WIDE.search(m[1]):
+                    out.setdefault(name.upper(), rel)
+    return out
 
 
 def ensure_dialogs(project):
@@ -293,6 +396,82 @@ class _Scope(stsim.Checker):
         return None, None, t
 
 
+def title_problem(scope, t):
+    """The title of an input box is an expression. None: fine. 'text': plain words that lack their quotes. 'unknown': may be a variable of a library."""
+    if re.search(r'[^\x00-\x7f]', re.sub(r"'(?:\$.|[^'$])*'|\"(?:\$.|[^\"$])*\"", '', t)):
+        return 'text'
+    level, msg, _ = scope.check(t, False)
+    if not level:
+        return None
+    return 'unknown' if re.fullmatch(r'\w+(\[[^\]]*\])?(\.\w+(\[[^\]]*\])?)+|\w+\(.*\)', t.strip()) else 'text'
+
+
+_TITLE = re.compile(r'(<v n="InputBoxDialogTitle">")([^"<]+)("</v>)')
+
+
+def titles_to_tooltips(project):
+    """In all pages: what an input is for goes from the title of the input box to the tooltip of the element, and the title is left empty.
+    A title that cannot be moved gets the quotes it lacks, so that the page compiles. Returns {file: [titles]}."""
+    from html import unescape
+    x, out = Ctx(project), {}
+    todo = {}
+    for key, inc in x.visus.items():
+        try:
+            if any(visu.words_of(unescape(m[2])) is not None for m in _TITLE.finditer(fs.load(x.rel(inc))[0])):
+                todo[key] = x.rel(inc)
+        except c.ToolError:
+            continue
+    if not todo:
+        return out
+    x, before = Ctx(project, True), x.text
+    for key, rel in todo.items():
+        done = []
+
+        def move(m):
+            t = visu.words_of(unescape(m[2]))
+            if t is None:
+                return m[0]
+            done.append(t)
+            return m[1] + m[3]
+
+        def quote(m):
+            t = visu.words_of(unescape(m[2]))
+            if t is None or visu.literal(t) == unescape(m[2]):
+                return m[0]
+            done.append(t)
+            return m[1] + visu.quoted(visu.literal(t))[1:-1] + m[3]
+        try:
+            p = x.page(key)
+            for e in p.elements:
+                n = len(done)
+                if not visu.prop(e.type, 'tooltip'):
+                    continue
+                e.text = _TITLE.sub(move, e.text)
+                if len(done) > n:
+                    old = e.get(visu.TIP) or ''
+                    words = [t for t in dict.fromkeys(done[n:]) if t not in old]
+                    if words:
+                        tip = '；'.join(([old] if old else []) + words)
+                        e.set_member(visu.TIP, visu.value_xml('text', tip))
+                        e.set_member(visu.TIP_ID, f'<v n="Value">"{x.text_id(tip)}"</v>')
+                    e.done()
+            if done:
+                x.save_page(key)
+        except c.ToolError:
+            done.clear()                                  # a page this service cannot edit: only the quotes
+        text, _, info = fs.load(rel, meta=True)
+        new = _TITLE.sub(quote, text)
+        if new != text:
+            fs.save(rel, new, info)
+        if done:
+            fs.mark(rel, 'structure')
+            out[rel] = done
+    if x._new_rows:
+        x.save_texts()
+    x.save_project(before)
+    return out
+
+
 def known_libs_only(ctx):
     """True when every referenced library is one the checker knows by name."""
     base = {'TC2_STANDARD', 'TC2_SYSTEM', 'TC3_MODULE', 'TC2_UTILITIES', 'TC2_MC2'}
@@ -330,7 +509,7 @@ def check_page(ctx, name, page):
             level, msg, t = scope.check(x_, want)
             kinds[n] = t
             if level:
-                low = ('not defined' in msg or 'no component' in msg) and not known_libs_only(ctx)
+                low = 'not defined' in msg and not known_libs_only(ctx)            # a member that a known structure lacks is an error in any case
                 add('warning' if low else level, e, msg + ('（工程里没有，可能来自库）' if low else ''), property=n, expression=x_)
         text, tv = e.get(visu.TEXT) or '', e.get(2477733581) or ''
         fmts = _FMT.findall(text)
@@ -359,6 +538,9 @@ def check_page(ctx, name, page):
                     add('error', e, '按钮文字没有文本列表 id，XAE 会拒绝该文件')
                 elif tid and tid in texts and texts[tid].replace('\r\n', '\n') != s:
                     add('warning', e, f'{what}“{s[:30]}”的文本 id {tid} 在全局文本列表里是“{texts[tid][:30]}”，运行时显示后者')
+        for a in e.actions():
+            if a['action'] == 'write' and a.get('title') and (bad := title_problem(scope, a['title'])):
+                add('error' if bad == 'text' else 'warning', e, f'输入框标题“{a["title"][:40]}”' + ('是说明文字：没有加单引号，XAE 编译时报“无效的表达式配置”。说明应写在 tooltip；plc_autofix 会把全部画面一次改好' if bad == 'text' else '是一个找不到的变量'), property='title')
         for ref in e.frames():
             if '.' not in ref and ref.upper() not in ctx.visus:
                 add('error', e, '引用的画面不存在：' + ref, property='visu')
@@ -400,7 +582,7 @@ def check_page(ctx, name, page):
 
 def _summary(issues):
     n = {k: sum(x['level'] == k for x in issues) for k in ('error', 'warning')}
-    return dict(n, ok=not n['error'])
+    return dict(n, ok=not n['error'], **({'unresolved': k} if (k := sum('可能来自库' in x['message'] for x in issues)) else {}))
 
 
 # ------------------------------------------------------------------ tools
@@ -448,6 +630,8 @@ def visu_read(project, name=None, full=False):
 def _finish(x, name, before, extra=None):
     added = x.support(name)
     x.save_project(before)
+    if x.unicode_added:
+        added.append('启用 Unicode（Use Unicode strings 和编译定义 ' + UNICODE + '，中文画面需要）')
     touched()
     issues = check_page(x, name, x.page(name))
     p = x.page(name)
@@ -477,11 +661,7 @@ def visu_write(project, name, elements, interface=None, folder=None, overwrite=F
         page = visu.new_page(name, x.product())
     if interface is not None:
         page.set_interface(interface)
-    for i, spec in enumerate(elements):
-        try:
-            visu.build(page, _ints(spec), x.text_id, x.iface)
-        except c.ToolError as e:
-            raise c.ToolError(e.code, f'第 {i + 1} 个控件（{spec.get("type")}）：{e.error}', e.hint)
+    _each(elements, lambda i, spec: visu.build(page, _ints(spec), x.text_id, x.iface), lambda i, spec: f'第 {i + 1} 个控件（{spec.get("type")}）')
     x.pages[name.upper()] = page
     if exists:
         x.save_page(name)
@@ -491,6 +671,26 @@ def visu_write(project, name, elements, interface=None, folder=None, overwrite=F
         x.visus[name.upper()] = inc
         x.add_file(inc, page.render(), folder)
     return _finish(x, name, before, {'created': not exists})
+
+
+def _each(rows, do, name):
+    """Does all rows, then reports every wrong one together: nobody has to try five times to learn five mistakes."""
+    bad = []
+    for i, spec in enumerate(rows):
+        t = next((k for k in visu.types() if re.sub(r'[^a-z0-9]', '', k.lower()) == re.sub(r'[^a-z0-9]', '', str(spec.get('type')).lower())), None)
+        wrong = [k for k in spec if t and k not in visu.GEOMETRY and k not in visu.SPECIAL and k not in ('id', 'type') and spec[k] is not None and not visu.prop(t, k)]
+        if wrong:
+            bad.append((c.ToolError('INVALID_ARGS', f'{t} 没有属性 ' + '、'.join(wrong)), i, spec, t))
+            continue
+        try:
+            do(i, spec)
+        except c.ToolError as e:
+            bad.append((e, i, spec, t))
+    if bad:
+        e = bad[0][0]
+        types = {t for _, _, _, t in bad if t}
+        raise c.ToolError(e.code, '；'.join(f'{name(i, spec)}：{x.error}' for x, i, spec, _ in bad[:12]) + (f'；另有 {len(bad) - 12} 个' if len(bad) > 12 else ''),
+                          e.hint if len(bad) == 1 and e.hint else '一次改完再提交。各类型可用的属性在 allowed', wrong=len(bad), allowed={t: list(visu.props_of(t)) for t in sorted(types)})
 
 
 def _ints(spec):
@@ -516,17 +716,19 @@ def visu_edit(project, name, add=None, update=None, remove=None, copy=None, alig
         done['interface'] = len(interface)
     for i in remove or []:
         page.elements.remove(page.find(i))
-    for spec in update or []:
+    page_type = {e.id: e.type for e in page.elements}
+
+    def change(i, spec):
         spec = _ints(spec)
-        visu.apply(page, page.find(spec['id']), {k: v for k, v in spec.items() if k != 'id'}, x.text_id, x.iface)
+        visu.apply(page, page.find(spec['id']), {k: v for k, v in spec.items() if k not in ('id', 'type')}, x.text_id, x.iface)
+    _each([dict(s, type=page_type.get(s['id'])) for s in update or []], change, lambda i, spec: f'控件 {spec["id"]}（{spec.get("type") or "不存在"}）')
     new = []
     for k in copy or []:
         e = visu.clone(page, page.find(k['id']), int(k.get('dx', 20)), int(k.get('dy', 20)))
         if k.get('replace'):
             _replace(x, e, k['replace'])
         new.append(e.id)
-    for spec in add or []:
-        new.append(visu.build(page, _ints(spec), x.text_id, x.iface).id)
+    _each(add or [], lambda i, spec: new.append(visu.build(page, _ints(spec), x.text_id, x.iface).id), lambda i, spec: f'新增第 {i + 1} 个（{spec.get("type")}）')
     if align:
         _align(page, align['ids'], align['how'])
     x.save_page(name)
@@ -627,12 +829,26 @@ def visu_check(project, name=None, index=False, text_fit=False, screen=None):
     if lamps:
         g('error', f'{lamps} 个灯或开关的样式名写错（3.9 及以前的版本造成），运行时不显示：用 visu_manager(repair=true) 修复')
     u = unicode_state(x)
-    if u['manager_on'] != u['define']:
-        g('error', '两处 Unicode 设置不一致，编译会报错：' + (f'管理器已启用，缺少编译定义 VISU_USEWSTRING，用 visu_manager(unicode=true) 补上' if u['manager_on'] else '有编译定义 VISU_USEWSTRING，但管理器没有启用。' + UNICODE_HELP))
-    elif not u['define']:
-        cn = [v for v in x.names() if v.upper() in x.pages and any(visu.CJK.search(e.get(visu.TEXT) or '') for e in x.page(v).elements)]
+    if u['option'] != u['define']:
+        g('error', 'Unicode 的两处设置不一致，编译会报错：' + ('缺少编译定义 ' + UNICODE if u['option'] else '有编译定义 ' + UNICODE + '，但没有勾选 Use Unicode strings') + '。' + UNICODE_FIX)
+    elif not u['on']:
+        cn = wide_files(x) if x.visus else []
         if cn:
-            g('warning', f'{len(cn)} 个画面有中文，但没有启用 Unicode，运行时可能显示成乱码。' + UNICODE_HELP)
+            g('error', f'{len(cn)} 个画面或文本列表有中文，但工程没有启用 Unicode，激活后会显示成乱码：{"、".join(cn[:8])}。' + UNICODE_FIX)
+    cn = wide_strings(x) if x.visus else {}
+    if cn:
+        for v in [x.page(name).name] if name else x.names():
+            if v.upper() not in x.pages:
+                continue
+            scope = _Scope(x.model(), x.page(v).interface())
+            for e in x.page(v).elements:
+                for n, x_, want in e.expressions():
+                    last = re.search(r'([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*$', x_ or '')
+                    if last and last[1].upper() in cn:
+                        t = scope.check(x_, want)[2]
+                        if t and t[0] == 'b' and t[1] == 'STRING':
+                            issues.append({'level': 'warning', 'visu': v, 'element': e.id, 'type': e.type, 'property': n, 'expression': x_,
+                                           'message': f'STRING 变量里有中文，激活后会乱码（{cn[last[1].upper()]}）：变量改为 WSTRING，中文改用双引号写成 "文字"'})
     if x.visus:
         if not x.manager:
             g('error', '工程没有可视化管理器（.TcVMO）')
@@ -702,7 +918,7 @@ def _index(x, names, issues):
         p = x.page(v)
         own = {i['name'].upper() for i in p.interface()}
         for e in p.elements:
-            uses = [(n, s) for n, s, _ in e.expressions()] + [('params.' + k, s) for k, s in e.params().items()]
+            uses = [(n, s) for n, s, _ in e.expressions()]
             for n, s in uses:
                 for sym in dict.fromkeys(re.findall(r"(?<![\w.'#])[A-Za-z_]\w*(?:\.\w+|\[[^\]]*\])+|(?<![\w.'#])[A-Za-z_]\w*(?![\w.(#'])", s or '')):
                     if sym.upper() in ('TRUE', 'FALSE', 'NOT', 'AND', 'OR', 'XOR', 'MOD'):
@@ -775,28 +991,25 @@ def _manager(x):
             'input_with_limits': g('UseInputWithLimits') == 'true', 'touch': g('TouchHandlingActive') == 'true', 'clients': clients}
 
 
-@c.tool('visu_manager', '可视化管理器：不给修改项时读取设置（起始画面、样式、缩放、TargetVisu/WebVisu 客户端）；可修改起始画面、缩放和输入设置，修复已有画面的中文字体和灯样式，处理中文乱码。工程没有管理器时会建立。',
+@c.tool('visu_manager', '可视化管理器：不给修改项时读取设置（起始画面、样式、缩放、TargetVisu/WebVisu 客户端）；remove_client 删除一个客户端；可修改起始画面、缩放和输入设置，修复已有画面的中文字体和灯样式，处理中文乱码。工程没有管理器时会建立。',
         ('project',), params={'project': PROJECT, 'start_visu': NAME, 'best_fit': c.B('按窗口缩放'), 'touch': c.B('多点触摸'),
-                              'input_with_limits': c.B('输入框显示上下限'),
-                              'repair': c.B('修复全部已有画面：中文改用中文字体和字符集，灯和开关改用正确的样式名'),
-                              'unicode': c.B('中文乱码时用：补上编译定义 VISU_USEWSTRING。管理器里的 Use Unicode strings 要先由用户在 XAE 中勾选，没有勾选时只返回步骤，不改文件')},
+                              'input_with_limits': c.B('输入框显示上下限'), 'remove_client': c.S('要删除的 TargetVisu 或 WebVisu 客户端名称，如 TargetVisualization', 63),
+                              'repair': c.B('修复全部已有画面：启用 Unicode，中文改用中文字体和字符集，灯和开关改用正确的样式名'),
+                              'unicode': c.B('激活后中文乱码时用：启用 Unicode（勾选项 Use Unicode strings 和编译定义 VISU_USEWSTRING 一起写好），不需要用户在 XAE 里勾选')},
         group='workspace', readonly=False)
-def visu_manager(project, start_visu=None, best_fit=None, touch=None, input_with_limits=None, repair=None, unicode=None):
+def visu_manager(project, start_visu=None, best_fit=None, touch=None, input_with_limits=None, repair=None, unicode=None, remove_client=None):
     extra = {}
+    if remove_client:
+        extra['client_removed'] = _remove_client(project, remove_client)
     if repair:
         extra['repaired'] = repair_pages(project)
     if unicode:
         x = Ctx(project, True)
-        u = unicode_state(x)
-        if u['define'] and u['manager_on']:
-            extra['unicode'] = {'result': 'DONE', **u}
-        elif not u['manager_on']:
-            extra['unicode'] = {'result': 'USER_ACTION', **u, 'steps': UNICODE_HELP}
-        else:
-            from tools import system
-            d = re.search(r'<CompilerDefines>([^<]*)<', x.text)
-            system.project_settings(x.pp, compiler_defines=[k for k in re.split(r'[\s,;]+', d[1] if d else '') if k] + ['VISU_USEWSTRING'])
-            extra['unicode'] = {'result': 'DONE', **unicode_state(Ctx(project)), 'next': 'xae_build(clean=true)，再由用户下载'}
+        before = x.text
+        if add_unicode(x):
+            x.save_project(before)
+            touched()
+        extra['unicode'] = {'result': 'DONE', 'changed': x.text != before, **unicode_state(x), 'next': 'xae_build(clean=true)，再由用户重新激活并下载；只做在线修改不会生效'}
     r = _visu_manager(project, start_visu, best_fit, touch, input_with_limits)
     return {**r, **extra}
 
@@ -832,6 +1045,24 @@ def _visu_manager(project, start_visu=None, best_fit=None, touch=None, input_wit
     fs.save(rel, t, info)
     touched()
     return {'manager': _manager(x), 'changed': sorted(edits), **more, 'next': 'xae_open → xae_build'}
+
+
+def _remove_client(project, name):
+    x = Ctx(project, True)
+    if not x.manager:
+        raise c.ToolError('OBJECT_NOT_FOUND', '工程没有可视化管理器')
+    rel = x.rel(x.manager)
+    t, _, info = fs.load(rel, meta=True)
+    hits = [m for m in CLIENT.finditer(t) if (re.search(r'\bName="([^"]*)"', m[0][:m[0].index('>') + 1]) or [0, ''])[1].lower() == name.lower()]
+    if len(hits) != 1:
+        raise c.ToolError('OBJECT_NOT_FOUND', '没有这个客户端：' + name, '不给参数调用 visu_manager 可以看到全部客户端', candidates=[k['name'] for k in _manager(x)['clients']])
+    m = hits[0]
+    new = t[:m.start()].rstrip(' \t') + re.sub(r'^[ \t]*\r?\n', '', t[m.end():])
+    tcobj.tree(new)
+    fs.save(rel, new, info)
+    touched()
+    left = [k['name'] for k in _manager(x)['clients']]
+    return {'client': name, 'kind': m[1], 'left': left, 'note': None if left else '没有客户端了：画面不会显示，VISU_TASK 任务可以保留；要重新建用 xae_visu_create(kind="target_visu")'}
 
 
 # ------------------------------------------------------------------ rename / copy / remove a page
@@ -971,6 +1202,9 @@ def visu_generate(project, source, name=None, controls=None, include=None, title
     els = _layout(groups, title or u.obj, columns)
     vname = name or 'Visu_' + u.obj
     r = visu_write(project, vname, els, interface=[{'name': base, 'type': u.obj}] if fb else None, overwrite=overwrite)
+    now = Ctx(project)
+    if not now.manager or not _manager(now)['clients']:
+        r['no_client'] = '工程还没有显示画面的客户端：xae_open 后调用 xae_visu_create(kind="target_visu")，会同时建立 VISU_TASK；浏览器显示用 web_visu'
     r['bindings'] = {k: [g[1] for g in v] for k, v in groups.items() if v}
     if skipped:
         r['not_shown'] = skipped[:40]

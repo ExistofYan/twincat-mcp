@@ -1,11 +1,12 @@
 TwinCAT MCP 函数树
-生成日期：2026-12-28　　现有版本：4.1
-标记：【新增】是 4.0 增加的工具，【增强】是原有工具在 4.0 或 4.1 增加了功能
+生成日期：2027-01-01　　现有版本：5.1
+标记：【新增】是 4.0 增加的工具，【增强】是原有工具在 4.0 或 4.1 增加了功能，【5.1 新增】是 4.1 之后增加的工具
 
-一、现有工具：178 个
+一、现有工具：194 个
 （权限级别：L0 基础，L1 工程文件，L2 XAE，L3 监视，L4 运行控制）
 
-├─ 基础与查询（12）
+├─ 基础与查询（13）
+│  ├─ twincat_call  L0  一次请求按顺序执行最多 10 个工具  【5.1 新增】
 │  ├─ server_status  L0  检查服务版本、连接模式、开放级别、运行控制是否开启、工具数量
 │  ├─ twincat_environment  L0  本机环境检查  【增强：对比工程和本机版本】
 │  ├─ twincat_search  L0  按中文或英文关键词搜索当前可用的工具
@@ -18,7 +19,9 @@ TwinCAT MCP 函数树
 │  ├─ why_slow  L1  解释为什么慢、窗口为什么消失  【增强：每个工具的中位数和 P95 耗时】
 │  ├─ code_lookup  L0  查 NC、驱动器、总线、ADS 的错误码和状态字  【新增】
 │  └─ service_check  L0  从 Python 到 XAE 逐层自检，指出哪一层先出问题  【新增】
-├─ 项目管理（20）
+├─ 项目管理（22）
+│  ├─ project_attach  L1  直接在现有工程上修改，先弹窗确认并自动备份  【5.1 新增】
+│  ├─ file_upload  L1  把 AI 电脑上的文件传到离线机，一次性地址，核对 SHA-256  【5.1 新增】
 │  ├─ project_list  L1  列出工程、工作副本和外部目录中的 TwinCAT 文件
 │  ├─ project_summary  L1  解析 sln、tsproj、plcproj 或 PLC 源文件，给出类型、引用和文件指纹
 │  ├─ project_diff  L1  对比两个文件的差异
@@ -39,7 +42,8 @@ TwinCAT MCP 函数树
 │  ├─ file_manage  L1  新建文件夹，复制、移动、改名、删除文件
 │  ├─ project_open_archive  L1  打开 TwinCAT 归档文件，解压成工作副本
 │  └─ project_audit  L1  交付检查：版本、缺文件、绝对路径、留下的仿真开关  【新增】
-├─ PLC 编程（29）
+├─ PLC 编程（30）
+│  ├─ servo_project  L2  一次生成 CiA402 伺服工程：PDO、CSP/CSV/CST、SDO、画面  【5.1 新增】
 │  ├─ 看懂工程
 │  │  ├─ plc_overview  L1  工程总览：对象、任务、库、IO、检查摘要
 │  │  ├─ plc_project_tree  L1  对象、任务、库引用清单
@@ -97,7 +101,8 @@ TwinCAT MCP 函数树
 │  ├─ visu_manager  L1  起始画面、缩放、客户端设置
 │  ├─ plc_textlist  L1  文本列表、多语言、图片池
 │  └─ xae_visu_create  L2  由 XAE 创建管理器、画面、客户端
-├─ 编译、纠错与自动测试（9）
+├─ 编译、纠错与自动测试（10）
+│  ├─ xae_clear_errors  L2  清空 XAE 的错误列表  【5.1 新增】
 │  ├─ xae_build  L2  编译当前解决方案，返回错误/警告列表
 │  ├─ xae_errors  L2  读取 XAE 错误列表
 │  ├─ plc_check  L1  静态检查（语法、类型、块配对等，不是编译）
@@ -107,7 +112,8 @@ TwinCAT MCP 函数树
 │  ├─ st_test  L1  离线运行 ST 源码并比对期望值（模拟）  【增强：用例可直接写在调用里，可逐周期记录；凸轮、探针、共用体也能仿真】
 │  ├─ st_test_generate  L1  记录功能块的现有行为，生成测试文件
 │  └─ run_regression  L1  运行冻结的回归测试
-├─ XAE 窗口与工程树（22）
+├─ XAE 窗口与工程树（23）
+│  ├─ xae_set_disabled  L2  停用或启用工程树里的节点  【5.1 新增】
 │  ├─ 窗口与方案
 │  │  ├─ xae_start  L2  连接已打开的 XAE，没有才启动
 │  │  ├─ xae_status  L2  窗口、工程、进程、对话框、上次编译
@@ -136,7 +142,10 @@ TwinCAT MCP 函数树
 │  ├─ xae_link  L2  链接或取消链接两个变量
 │  ├─ xae_mapping  L2  列出当前工程中的全部变量链接，可按文字过滤
 │  └─ xae_mapping_file  L2  全部变量链接的导出、比较、导入、清除
-├─ EtherCAT 与 IO（9）
+├─ EtherCAT 与 IO（12）
+│  ├─ io_bind  L2  把扫描到的 IO 绑定到 NC 轴和 PLC 变量  【5.1 新增】
+│  ├─ io_adapter  L2  列出本机网卡，绑定到 EtherCAT 主站  【5.1 新增】
+│  ├─ pdo_setup  L2  检查并补齐驱动器的 PDO  【5.1 新增】
 │  ├─ io_catalog  L1  查本机设备描述（ESI）中的型号
 │  ├─ io_read  L1  EtherCAT 组态：从站、PDO、DC、启动列表
 │  ├─ io_add  L2  添加 EtherCAT 主站或端子
@@ -156,7 +165,9 @@ TwinCAT MCP 函数树
 │  ├─ tc_task_set  L2  新建实时任务，修改周期、优先级、自动启动、核心
 │  ├─ plc_task_assign  L2  绑定 PLC 任务与实时任务，或查看当前绑定
 │  └─ tc_realtime  L2  读取和修改实时核心配置
-├─ NC 运动控制（8）
+├─ NC 运动控制（10）
+│  ├─ drive_info  L1  看工程里的驱动器类型、过程数据和所接的轴  【5.1 新增】
+│  ├─ drive_setup  L2  把真实驱动器和 NC 轴一次配好（只改工作副本）  【5.1 新增】
 │  ├─ nc_read  L1  NC 轴参数、链接和配置问题
 │  ├─ nc_add_axis  L2  新建 NC 轴  【增强：重复发送不会多建一根轴】
 │  ├─ mc_check  L1  检查 MC 指令的引脚、类型和调用  【增强：指出不能保证每周期调用的指令】
@@ -165,13 +176,15 @@ TwinCAT MCP 函数树
 │  ├─ motion_template  L1  生成电机控制程序、操作画面、曲线和测试
 │  ├─ motion_project  L2  一次做完整个电机控制工程，从新建到编译核对
 │  └─ motion_calc  L0  单位、行程时间、停车距离、凸轮点表、转矩换算  【新增】
-├─ C++（5）
+├─ C++（6）
+│  ├─ cpp_program  L2  一次完成 C++ 模块：建模块、写代码、编译、建实例、链接  【5.1 新增】
 │  ├─ cpp_read  L1  读取源码、类、函数和模块的输入输出
 │  ├─ cpp_edit  L1  修改 .cpp 和 .h，自动生成的代码受保护
 │  ├─ cpp_file  L1  新建、登记、移除、改名源文件
 │  ├─ cpp_module  L1  给模块加输入、输出、参数
 │  └─ cpp_project  L2  新建、加模块、加入、代码生成、编译
-├─ TcCOM、Analytics、Scope、安全、路由（9）
+├─ TcCOM、Analytics、Scope、安全、路由（10）
+│  ├─ scope_add  L2  把已有的 .tcscopex 加进方案  【5.1 新增】
 │  ├─ tc_module  L2  TcCOM 模块：列出、添加、符号、任务
 │  ├─ tc_system_read  L1  TcCOM、授权、变体、事件类（只读）
 │  ├─ tc_analytics  L2  数据记录器和数据流：列出、添加、删除
@@ -183,7 +196,9 @@ TwinCAT MCP 函数树
 │  └─ scope_export  L1  把 Scope 记录转成 CSV  【新增】
 ├─ 数据分析（1）
 │  └─ signal_analyze  L1  分析示波器和试验数据：跟随误差、超调、减速比、空程等  【新增】
-├─ 在线监视（离线模式下拒绝）（12）
+├─ 在线监视（离线模式下拒绝）（14）
+│  ├─ drive_status  L3  读驱动器当前状态，只读  【5.1 新增】
+│  ├─ tc_run_state  L3  看 TwinCAT 是否真的在运行，只读  【5.1 新增】
 │  ├─ ads_status  L3  读取本机 TwinCAT 运行时状态
 │  ├─ ads_plc_info  L3  应用、任务周期、超周期计数
 │  ├─ ads_symbols  L3  列出 PLC 符号表  【增强：线上变量和源码对比】
@@ -196,7 +211,8 @@ TwinCAT MCP 函数树
 │  ├─ coe_read  L3  读从站 CoE 对象
 │  ├─ scope_record  L3  录制 Scope 曲线并导出，逐步核对文件  【新增】
 │  └─ ads_watch  L3  条件满足时记录变量的前后数据  【新增】
-└─ 运行控制（离线模式下拒绝，且需桌面确认）（9）
+└─ 运行控制（离线模式下拒绝，且需桌面确认）（10）
+   ├─ xae_plc_command  L4  XAE 的 PLC 菜单命令：启动、停止、复位  【5.1 新增】
    ├─ xae_activate  L4  激活配置并重启 TwinCAT 运行时
    ├─ xae_plc_login  L4  登录 PLC 并下载当前程序，start=true 时随后启动
    ├─ xae_plc_logout  L4  从 PLC 注销
@@ -321,7 +337,7 @@ TwinCAT MCP 函数树
 │  ├─ minidump.py  读崩溃转储
 │  ├─ winobs.py  窗口观察
 │  └─ xae_bridge.py  与 XAE 工作进程通信
-└─ TcAutomation.exe（58 个操作，原版入口单独启动，便携版 178 个工具不调用它）
+└─ TcAutomation.exe（58 个操作，原版入口单独启动，本服务的 194 个工具不调用它）
    ├─ 工程（engineering）
    │  ├─ build  编译
    │  ├─ clean  清理
@@ -610,4 +626,4 @@ TwinCAT MCP 函数树
    ├─ 添加路由、复位到初始状态：由现场工程师在 XAE 中操作
    └─ 卸载库、增删库仓库：影响整台电脑
 
-说明：以前的版本在真实 XAE 里用过，发现的问题已经修改。4.1 只用模拟的 XAE 和 PLC 测试过，还没有回到真实 XAE 复测；C++ 没有经过编译器。请用 onsite_check.bat 在装有 XAE 的电脑上确认。
+说明：以前的版本在真实 XAE 里用过，发现的问题已经修改。4.2 到 5.1 新增的部分只用模拟的 XAE 和 PLC 测试过，还没有回到真实 XAE 复测；C++ 没有经过编译器。请用 onsite_check.bat 在装有 XAE 的电脑上确认。

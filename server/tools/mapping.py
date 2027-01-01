@@ -39,6 +39,26 @@ def exists(paths):
     return {i['path']: (i.get('tree_path') or i['path']) if i['found'] else None for i in r['items']}
 
 
+def connect_many(pairs):
+    """[(a, b)] → {pair: what XAE said against it, None when it was accepted}. One request for up to 60 links. What is refused gets the careful
+    way of connect(), which corrects a path or explains it. Read the mapping back afterwards."""
+    out = {}
+    for n in range(0, len(pairs), 60):
+        part = pairs[n:n + 60]
+        r = BRIDGE.call('link_many', {'rows': [{'a': a, 'b': b} for a, b in part]}, timeout=T_EDIT + 2 * len(part))
+        for (a, b), i in zip(part, r['items']):
+            out[a, b] = None
+            if not i['ok']:
+                try:
+                    connect('link', a, b)
+                except c.ToolError as e:
+                    if e.code in ('XAE_DIED', 'CANCELLED') or e.extra.get('outcome_unknown'):
+                        raise
+                    out[a, b] = e.error
+        c.check_cancel()
+    return out
+
+
 def tasks():
     return BRIDGE.call('lookup', {'paths': []}, timeout=T_SHORT)['tasks']
 

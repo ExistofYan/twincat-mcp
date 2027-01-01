@@ -9,3 +9,8 @@ dist/
 output/
 workspace/*
 !workspace/README.txt
+evidence/*
+examples/servo_demo/data.json
+examples/servo_demo/f/
+examples/servo_demo/fe/
+node_modules/

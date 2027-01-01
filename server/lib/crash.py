@@ -15,6 +15,8 @@ SOURCE = None            # tests: a function that returns the event XML
 WAIT_S = 6
 SHELL = re.compile(r'(?i)^tcxaeshell')
 DAYS = 7
+SLOW_H = 24                 # after a crash while opening, open the slow way for this long
+OPENING = {'start', 'open', 'new_project'}
 NS = '{http://schemas.microsoft.com/win/2004/08/events/event}'
 
 
@@ -154,20 +156,13 @@ def ok():
         _keep(h)
 
 
-_seen = {}
-
-
 def gentle():
-    """A crash in the last days, seen by this service or, looked up once, written by Windows before this service started."""
-    if any(time.time() - x['at'] < DAYS * 86400 for x in history().get('crashes') or []):
-        return True
-    key = str(_file())
-    if key not in _seen:
-        try:
-            _seen[key] = bool(read_events(100, DAYS * 86400))
-        except c.ToolError:
-            _seen[key] = False
-    return _seen[key]
+    """Open the slow way? Only after XAE crashed under this service while opening, within the last day. It costs more than ten
+    seconds each time, so a crash during other work, or an old one in the event log of Windows, is not a reason: if XAE does
+    crash while opening, the automatic second try is slow anyway. A PC where the quick way fails again another time stays slow
+    for DAYS, otherwise it would crash once a day."""
+    at = [x['at'] for x in history().get('crashes') or [] if x.get('op') in OPENING and time.time() - x['at'] < DAYS * 86400]
+    return bool(at) and (time.time() - at[-1] < SLOW_H * 3600 or at[-1] - at[0] > SLOW_H * 3600)
 
 
 def in_new_project():

@@ -1,5 +1,5 @@
 """Analysis of recorded curves: following error, steps, delay, repeatability, spectrum, gear data. Files are only read."""
-import html, math, statistics, time
+import copy, html, math, re, statistics, time
 import common as c
 from lib import signals as sg, tables
 from lib.signals import r
@@ -15,7 +15,7 @@ TEXT = {k: COL for k in ('cmd', 'fb', 'column', 'target', 'actual', 'direction',
 NUMS = {'from_time': '只用此时刻之后的数据', 'to_time': '只用此时刻之前的数据', 'band': '容差带（工程单位）', 'band_percent': '容差带（幅度的百分比，默认 2）', 'hold': '在带内要保持的时间', 'min_step': '小于此幅度的变化不算', 'level': '触发值', 'pre': '触发前的时长', 'post': '触发后的时长',
         'period': '编码器一圈的数值，用来展开跨圈', 'motor_period': '电机侧一圈的数值', 'output_period': '输出侧一圈的数值', 'ratio': '名义减速比', 'tol': '判断输出已动的阈值', 'min_speed': '低于此速度的样本不用', 'min_power': '低于此功率的样本不用', 'max_accel': '加速度超过此值的样本不算稳态',
         'low': '下限', 'high': '上限', 'bin': '分组宽度', 'min_samples': '少于此数不下结论', 'fit_from': '拟合区间起点（扭矩绝对值）', 'fit_to': '拟合区间终点（扭矩绝对值）'}
-ITEM = c.O({'type': c.S('；'.join(f'{k}={v}' for k, v in OPT.items()), 20, tuple(OPT)), **TEXT, **{k: dict(NUM, description=v) for k, v in NUMS.items()}, 'columns': c.A(COL, '多列', 60), 'edge': c.S('触发方向', 10, ('rising', 'falling')), 'other_file': c.S('另一个数据文件'),
+ITEM = c.O({'where': c.O({'column': COL, 'value': c.S('值', 120)}, ('column', 'value'), '只用这一列等于该值的行，如一个文件里有多个用例时选其中一个；from_time、to_time 按这些行的时间算'), 'type': c.S('；'.join(f'{k}={v}' for k, v in OPT.items()), 20, tuple(OPT)), **TEXT, **{k: dict(NUM, description=v) for k, v in NUMS.items()}, 'columns': c.A(COL, '多列', 60), 'edge': c.S('触发方向', 10, ('rising', 'falling')), 'other_file': c.S('另一个数据文件'),
             'speed_unit': c.S('转速单位，默认 rpm', 10, ('rpm', 'deg/s', 'rad/s')), 'chain': c.A(c.O({'column': COL, 'op': c.S('', 2, ('==', '!=', '>', '<', '>=', '<=')), 'value': NUM, 'name': c.S('条件名称', 80), 'within': dict(NUM, description='上一个条件成立后多久内要成立')}, ('column', 'op', 'value')), '应依次成立的条件', 40)}, ('type',))
 
 
@@ -51,6 +51,22 @@ class Rec:
         k = scale if scale != 1.0 else 0.001 if 'ms' in low or '毫秒' in low else 1e-6 if 'us' in low or 'µs' in low or '微秒' in low else 1.0
         self.t = [x * k for x in col['v']]
         self.unit_note = f'时间列“{col["name"]}”×{k:g} 换算为秒'
+
+    def restarts(self):
+        return sum(1 for a, b in zip(self.t, self.t[1:]) if b < a)
+
+    def where(self, cond):
+        """The same record with only the rows whose column has this value (one test case of a file with several)."""
+        x = tables.col(self.tab, cond['column'])
+        want = cond['value']
+        same = (lambda v: v == float(want)) if x['numeric'] and re.fullmatch(r'\s*-?[\d.]+(e-?\d+)?\s*', str(want), re.I) else (lambda v: str(v).strip() == str(want).strip())
+        keep = [i for i, v in enumerate(x['v']) if i < len(self.t) and same(v)]
+        if not keep:
+            raise c.ToolError('INVALID_ARGS', f'{x["name"]} 里没有 {want}', '', candidates=list(dict.fromkeys(str(v) for v in x['v']))[:40])
+        new = copy.copy(self)
+        new.t = [self.t[i] for i in keep]
+        new.tab = dict(self.tab, rows=len(keep), columns=[dict(q, v=[q['v'][i] for i in keep]) for q in self.tab['columns']])
+        return new
 
     def get(self, name):
         x = tables.col(self.tab, name)
@@ -336,13 +352,18 @@ def _ripple(rec, it):
 
 def _steady(rec, it):
     _need(it, 'column', 'by')
+    by = tables.col(rec.tab, it['by'])
+    if not by['numeric']:                       # names of cases: number them, so that the cutting stays the same
+        names = list(dict.fromkeys(by['v']))
+        rec = copy.copy(rec)
+        rec.tab = dict(rec.tab, columns=[x if x is not by else dict(x, numeric=True, v=[float(names.index(q)) for q in x['v']]) for x in rec.tab['columns']])
     t, v, b = _cut(rec, it, 'column', 'by')
-    cut = [0] + [i for i in range(1, len(b)) if b[i] != b[i - 1]] + [len(b)]
+    cut = [0] + [i for i in range(1, len(b)) if b[i] != b[i - 1] or t[i] < t[i - 1]] + [len(b)]
     rows = []
     for a, e in zip(cut, cut[1:]):
         h = it.get('hold', 0.0)
         k = [i for i in range(a, e) if t[i] - t[a] >= h and math.isfinite(v[i])]
-        rows.append({'by': r(b[a]), 'from': r(t[a]), 'to': r(t[e - 1]), 'skipped_first': h, **(sg.stat([v[i] for i in k]) if k else {'n': 0, 'problem': '稳态段太短'})})
+        rows.append({'by': r(b[a]) if by['numeric'] else names[int(b[a])], 'from': r(t[a]), 'to': r(t[e - 1]), 'skipped_first': h, **(sg.stat([v[i] for i in k]) if k else {'n': 0, 'problem': '稳态段太短'})})
     return {'segments': rows[:300], 'segment_count': len(rows)}
 
 
@@ -533,7 +554,10 @@ def signal_analyze(file, analyses, time=None, time_scale=1.0, simulated=None, re
     for it in analyses:
         it = dict(it, type=it['type'].lower())
         try:
-            res = RUN[it['type']](rec, it)
+            use = rec.where(it['where']) if it.get('where') else rec
+            res = RUN[it['type']](use, it)
+            if it['type'] not in STATIC and it['type'] != 'steady' and (n := use.restarts()) and 'problem' not in res:
+                res['time_restarts'] = f'时间列有 {n} 次从头开始，多个用例混在一起算不准：用 where={{"column": 用例列, "value": 用例名}} 每次分析一个'
         except c.ToolError as e:
             res = {'problem': e.error, **({'hint': e.hint} if e.hint else {})}
         out.append({'type': it['type'], 'options': {k: v for k, v in it.items() if k != 'type'}, 'result': res})

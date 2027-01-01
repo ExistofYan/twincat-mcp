@@ -4,21 +4,35 @@ Areas:
   projects/   staged read-only copies (path given without prefix, or with "projects/")
   workspace/  writable working copies (path starts with "workspace/")
   evidence/   read-only test reports and exported records (path starts with "evidence/")
+              a name listed in workspace/_linked.json is not a copy but the person's own project folder, taken in by project_attach
+              after a yes on this PC; everything below holds for it in the same way
   @name/      read-only project roots configured in settings.json "project_roots" (e.g. "@d/Line1/Line1.sln")
 Links, junctions, hard links, absolute paths, drive letters, ADS streams and ".." are refused.
 """
-import os, re, stat, hashlib, posixpath, tempfile
+import json, os, re, stat, hashlib, posixpath, tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 import common as c
 
 AREAS = {'projects': c.ROOT / 'projects', 'workspace': c.ROOT / 'workspace', 'evidence': c.ROOT / 'evidence'}
 TYPES = {'.tcpou', '.tcgvl', '.tcdut', '.tcio', '.tcitf', '.tctto', '.plcproj', '.tsproj', '.xti', '.sln', '.st',
-         '.tcvis', '.tcvmo', '.tcgtlo', '.tctlo', '.tcipo', '.tcscopex', '.splcproj', '.sal', '.sds', '.xml', '.tmc'}
+         '.tcvis', '.tcvmo', '.tcgtlo', '.tctlo', '.tcipo', '.tcscopex', '.tcmproj', '.splcproj', '.sal', '.sds', '.xml', '.tmc'}
 EVIDENCE = {'.docx', '.xlsx', '.xlsm', '.csv'}      # test reports and exports: never written, never opened in another program
 CODE = {'.cpp', '.cc', '.cxx', '.c', '.h', '.hpp', '.hxx', '.inl', '.rc', '.def', '.vcxproj', '.filters'}      # TwinCAT C++: read and written by lib/cpp.py
 ALL = TYPES | CODE
 RESERVED = re.compile(r'(?i)(?:CON|PRN|AUX|NUL|COM\d|LPT\d|CONIN\$|CONOUT\$)(?:\.|$)')      # Windows opens a device under these names, in any folder
 BIG = {'.tsproj', '.xti', '.tcvis', '.tcgtlo', '.tcscopex', '.sal', '.xml', '.tmc'}
+
+
+SKIP = {'.vs', '.git', '.svn', '_boot', '_compileinfo', '_libraries', '_tcmcp_trash', 'obj', 'bin'}
+
+
+def walk(root):
+    """The files of a project, without the folders that hold no sources."""
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d.lower() not in SKIP]
+        for n in names:
+            yield Path(folder) / n
 
 
 def linked(p):
@@ -37,6 +51,36 @@ def roots():
         if p.is_absolute() and p.is_dir():
             out['@' + name] = p
     return out
+
+
+_links = {'stamp': None, 'rows': {}}
+
+
+def links_file():
+    return AREAS['workspace'] / '_linked.json'
+
+
+def link_rows():
+    """{name: {'path', 'on', 'time', 'backup'}}; a name stays with its folder when it is switched off, so its history can never meet another project."""
+    f = links_file()
+    try:
+        s = f.stat()
+        stamp = (str(f), s.st_mtime_ns, s.st_size)
+        if _links['stamp'] != stamp:
+            _links.update(rows=json.loads(f.read_text(encoding='utf-8')), stamp=stamp)
+    except (OSError, ValueError):
+        _links.update(rows={}, stamp=None)
+    return _links['rows']
+
+
+def links():
+    """{name: folder} of the person's own projects that may be changed in place."""
+    return {n: Path(r['path']) for n, r in link_rows().items() if r.get('on')}
+
+
+def place(name):
+    """The folder of a working copy, or of a project that is changed in place."""
+    return links().get(name) or AREAS['workspace'] / name
 
 
 def base_of(area):
@@ -74,8 +118,13 @@ def resolve(rel, must_exist=True, kinds=TYPES, allow_dir=False):
         base.mkdir(exist_ok=True)
     if linked(base):
         raise c.ToolError('PATH_NOT_ALLOWED', area + ' 目录不能是链接')
-    p = base
-    for part in chunks:
+    p, inner = base, chunks
+    if area == 'workspace' and chunks[0] in links():
+        p, inner = links()[chunks[0]], chunks[1:]
+        if not p.is_dir() or linked(p):
+            raise c.ToolError('FILE_NOT_FOUND', f'直接修改的工程文件夹不在了：{p}', '确认磁盘已连接、文件夹没有改名；不再需要时用 project_attach(detach="workspace/' + chunks[0] + '")')
+        base = p
+    for part in inner:
         p = p / part
         if p.exists() and linked(p):
             raise c.ToolError('PATH_NOT_ALLOWED', '不支持目录联接或链接文件：' + rel)
@@ -83,7 +132,7 @@ def resolve(rel, must_exist=True, kinds=TYPES, allow_dir=False):
         raise c.ToolError('PATH_NOT_ALLOWED', '路径越界：' + rel)
     if must_exist and not p.exists():
         raise c.ToolError('FILE_NOT_FOUND', '找不到：' + rel,
-                          '用 project_list 或 workspace_list 查看实际文件名' if area == 'projects' else '用 workspace_list 查看工作区')
+                          '用 project_list 或 workspace_list 查看实际文件名' if area == 'projects' else 'evidence/ 里没有这个文件；文件在 AI 所在电脑上时，用 file_upload 传到离线机' if area == 'evidence' else '用 workspace_list 查看工作区')
     if p.exists() and p.is_dir():
         if not allow_dir:
             raise c.ToolError('PATH_NOT_ALLOWED', '这是文件夹，需要文件：' + rel)
@@ -161,6 +210,11 @@ def norm(area, chunks):
 def rel_of(p):
     """Inverse of resolve for a path known to be inside an area."""
     p = Path(p)
+    for name, base in links().items():
+        try:
+            return norm('workspace', (name,) + p.resolve().relative_to(base.resolve()).parts)
+        except ValueError:
+            continue
     for area, base in list(AREAS.items()) + list(roots().items()):
         try:
             r = p.resolve().relative_to(base.resolve())
@@ -186,7 +240,77 @@ def limit_for(p):
     return int((lim['max_config_mib'] if p.suffix.lower() in BIG else lim['max_file_mib']) * 1024 * 1024)
 
 
+ACP = None               # the ANSI code page of this Windows; tests set it
+_DECLARED = re.compile(r'^(\s*<\?xml\b[^>]*?\bencoding\s*=\s*["\'])([\w.:-]+)(["\'])')
+
+
+def _codepage():
+    if ACP:
+        return ACP
+    if os.name == 'nt':
+        import ctypes
+        n = ctypes.windll.kernel32.GetACP()
+        return 'gb18030' if n in (936, 65001) else f'cp{n}'
+    return 'gb18030'
+
+
+def _ansi(data):
+    """The text of an XML project file that is not UTF-8, or None. XAE on a Chinese Windows can save such a file in GBK. Parts of it
+    may still be UTF-8, so each line is judged by itself. Only a result that is valid XML counts: nothing is guessed."""
+    raw = data[3:] if data.startswith(b'\xef\xbb\xbf') else data
+    if not raw.lstrip().startswith(b'<') or b'\0' in raw:
+        return None
+    m = _DECLARED.match(raw[:200].decode('latin-1'))
+    names = [m[2]] if m and m[2].lower() not in ('utf-8', 'utf8') else []
+    for enc in names + [_codepage()]:
+        try:
+            enc = 'gb18030' if enc.lower() in ('gbk', 'gb2312', 'cp936', 'x-cp936') else enc
+            lines = []
+            for line in raw.split(b'\n'):
+                try:
+                    t = line.decode('utf-8')
+                    # Two GBK bytes can look like one UTF-8 letter of another script; Chinese in UTF-8 has three bytes.
+                    if not t.isascii() and all(ord(ch) < 0x800 for ch in t):
+                        t = line.decode(enc)
+                except UnicodeDecodeError:
+                    t = line.decode(enc)
+                lines.append(t)
+            text = _DECLARED.sub(r'\g<1>utf-8\3', '\n'.join(lines), count=1)
+            ET.fromstring(text.encode('utf-8'))
+            return text, enc
+        except (LookupError, UnicodeError, ET.ParseError):
+            continue
+    return None
+
+
+def is_utf8(data):
+    try:
+        data.decode('utf-16' if data[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8')
+        return True
+    except UnicodeError:
+        return False
+
+
+def text_of(path):
+    """The text of a project file for reading only, whatever XAE saved it in."""
+    data = Path(path).read_bytes()
+    try:
+        return decode(data)[0].replace('\r\n', '\n')
+    except UnicodeError:
+        return data.decode('utf-8-sig', 'replace').replace('\r\n', '\n')
+
+
 def decode(data):
+    try:
+        return _decode(data)
+    except UnicodeError:
+        got = _ansi(data)
+        if not got:
+            raise
+        return got[0], {'encoding': 'utf-8', 'bom': False, 'was': got[1]}       # written back as UTF-8
+
+
+def _decode(data):
     if data.startswith(b'\xff\xfe') or data.startswith(b'\xfe\xff'):
         return data.decode('utf-16'), {'encoding': 'utf-16', 'bom': True}
     if data.startswith(b'\xef\xbb\xbf'):
@@ -253,10 +377,13 @@ def write(p, nrel, data, kind):
             raise c.ToolError('FILE_LOCKED', '文件被占用，无法写入：' + nrel,
                               '可能是 XAE 正打开着该文件：先 xae_close，修改后再 xae_open')
         raise
-    mark(nrel, kind)
+    if p.suffix.lower() != '.tcscopex':        # a drawing of curves: neither the build nor the open project depends on it
+        mark(nrel, kind)
 
 
 def mark(rel, kind):
     """Note an edit the open XAE has to take over: 'text' in place, 'structure' by reloading, 'source' (C++) is read from disk by the compiler."""
+    if rel.startswith('workspace/'):
+        c.marked(rel.split('/')[1])
     if rel.startswith('workspace/') and c.DIRTY.get(rel) != 'structure':
         c.DIRTY[rel] = kind

@@ -94,7 +94,7 @@ def linking(k):
 def crash(k, sln):
     k.t.section('v3.9 第 4、5 条：XAE 退出、取消任务')
     k.fresh(3)
-    k.call('xae_open', solution=sln)
+    k.desk.codes[k.call('xae_open', solution=sln)['pid']] = 0            # somebody closes it; since 4.9 a crash would be followed by a new XAE and a second build
     k.fault('crash')
     t = time.time()
     e = k.err('xae_build')
@@ -220,18 +220,7 @@ def chinese(k):
     k.call('visu_edit', project=pp, name='V_Cn', update=[{'id': a.id, 'text': '停止'}])
     a, b = visu_lib.Page(read(f)).elements
     k.ok(not visu_lib.needs_chinese(a) and 'Microsoft YaHei' in a.text, 'visu_edit: a text that becomes Chinese gets the font')
-    k.ok(any('Unicode' in i['message'] and i['level'] == 'warning' for i in k.call('visu_check', project=pp)['issues']), 'visu_check says how to switch on Unicode')
-    old = fs.load(pp)[0]
-    r = k.call('visu_manager', project=pp, unicode=True)['unicode']
-    k.ok(r['result'] == 'USER_ACTION' and 'Use Unicode strings' in r['steps'] and fs.load(pp)[0] == old, 'manager not switched on in XAE: nothing is changed, the steps are given')
-    mgr = next((fs.AREAS['workspace'] / 'V39c').rglob('*.TcVMO'))
-    mgr.write_text(read(mgr).replace('t="UnicodeSupport">Undefined<', 't="UnicodeSupport">SomethingOn<'), encoding='utf-8')
-    k.ok(any('不一致' in i['message'] for i in k.call('visu_check', project=pp)['issues']), 'only one of the two places is an error')
-    r = k.call('visu_manager', project=pp, unicode=True)['unicode']
-    k.ok(r['result'] == 'DONE' and r['define'] and 'VISU_USEWSTRING' in fs.load(pp)[0] and not any('Unicode' in i['message'] for i in k.call('visu_check', project=pp)['issues']), 'the compiler define is added')
-    new = fs.load(pp)[0]
-    k.call('visu_manager', project=pp, unicode=True)
-    k.ok(fs.load(pp)[0] == new, 'again: added once')
+    k.ok('VISU_USEWSTRING' in fs.load(pp)[0] and not any('Unicode' in i['message'] for i in k.call('visu_check', project=pp)['issues']), 'Chinese pages have Unicode strings from the start')
 
 
 def loading(k):

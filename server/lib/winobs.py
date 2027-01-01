@@ -32,6 +32,9 @@ class _Win:
         k.OpenProcess.restype = w.HANDLE
         k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
         k.CloseHandle.argtypes = [w.HANDLE]
+        k.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
+        k.WaitForSingleObject.restype = w.DWORD
+        k.GetExitCodeProcess.argtypes = [w.HANDLE, ctypes.POINTER(w.DWORD)]
         k.GetProcessTimes.argtypes = [w.HANDLE] + [ctypes.POINTER(w.FILETIME)] * 4
         k.ProcessIdToSessionId.argtypes = [w.DWORD, ctypes.POINTER(w.DWORD)]
         u.EnumWindows.argtypes = [self.Proc, w.LPARAM]
@@ -52,7 +55,7 @@ class _Win:
         u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
 
     def pids(self):
-        return [p for p, _, exe in self.processes() if exe in EXES]
+        return [p for p, _, exe in self.processes() if exe in exes()]
 
     def crash_parents(self):
         """Processes that Windows is writing a crash report for: WerFault.exe is their child."""
@@ -85,6 +88,18 @@ class _Win:
             return (t[0].dwHighDateTime << 32) | t[0].dwLowDateTime
         finally:
             self.k.CloseHandle(h)
+
+    def hold(self, pid):
+        return self.k.OpenProcess(0x101000, False, pid) or None          # SYNCHRONIZE, QUERY_LIMITED_INFORMATION
+
+    def let_go(self, h):
+        self.k.CloseHandle(h)
+
+    def exit_code(self, h):
+        if self.k.WaitForSingleObject(h, 0) != 0:
+            return None                     # still running
+        code = self.w.DWORD()
+        return int(code.value) if self.k.GetExitCodeProcess(h, self.ct.byref(code)) else None
 
     def session(self, pid):
         s = self.w.DWORD()
@@ -128,6 +143,13 @@ class _Win:
         if button['direct']:
             return bool(self.u.PostMessageW(dialog, 0x0111, button['id'], button['hwnd']))        # WM_COMMAND, BN_CLICKED
         return bool(self.u.PostMessageW(button['hwnd'], 0x00F5, 0, 0))                             # BM_CLICK
+
+    def fill(self, hwnd, text):
+        done = self.ct.c_size_t()
+        return bool(self.u.SendMessageTimeoutW(hwnd, 0x000C, 0, self.ct.c_wchar_p(text), 2, 1000, self.ct.byref(done)))      # WM_SETTEXT
+
+    def close(self, hwnd):
+        return bool(self.u.PostMessageW(hwnd, 0x0010, 0, 0))                                       # WM_CLOSE, as the X of the window
 
     def exists(self, hwnd):
         return bool(self.u.IsWindow(hwnd) and self.u.IsWindowVisible(hwnd))
@@ -178,6 +200,12 @@ def _state(main, dialogs):
     return 'off_screen' if main['on_screen'] is False else 'visible'
 
 
+def exes():
+    """The programs that count as XAE. Visual Studio only when the settings name it: it may be open for other work."""
+    import common as c
+    return EXES + (('devenv.exe',) if any(p.lower().startswith('visualstudio.dte') for p in c.settings()['xae']['progids']) else ())
+
+
 def snapshot():
     """Every TcXaeShell process with its main window. [] when none runs, None when not observable."""
     api = _api()
@@ -208,9 +236,32 @@ def same_process(pid, created):
     if snap is None:
         return None
     r = next((x for x in snap if x['pid'] == pid), None)
-    if r is None:
+    if r is None or exit_code(pid, created) is not None:
         return False
     return True if created is None or r['created'] is None else r['created'] == created
+
+
+_kept = {}               # pid -> (created, handle): Windows keeps the exit code as long as somebody holds a handle
+
+
+def keep(pid, created):
+    api = _api()
+    if api is None or not hasattr(api, 'hold') or not pid or (_kept.get(pid) or (None,))[0] == created:
+        return
+    old = _kept.pop(pid, None)
+    if old:
+        api.let_go(old[1])
+    h = api.hold(pid)
+    if h:
+        _kept[pid] = (created, h)
+
+
+def exit_code(pid, created=None):
+    """The exit code of an XAE that this service has used, or None while it runs or when it is not known."""
+    got = _kept.get(pid)
+    if not got or created and got[0] and got[0] != created:
+        return None
+    return _api().exit_code(got[1])
 
 
 _reporting = {}          # pid -> when its crash report was first seen
@@ -273,6 +324,16 @@ def reload_button(dialog):
     return next((have[k] for k in RELOAD_YES if k in have), None)
 
 
+_WIZARD = re.compile(r'(?i)wizard|向导|assistent')
+_WIZARD_STEPS = ('next', 'next >', '下一步', '下一步 >', '下一步(n) >', 'back', '< back', 'previous', '上一步', '< 上一步', 'finish', '完成', 'ok', '确定', 'weiter', 'weiter >', 'zurück', '< zurück', 'fertig stellen')
+
+
+def wizard(dialog):
+    """A window that creates a new object of the project step by step. It never touches a controller."""
+    t = ' '.join([dialog['title']] + dialog['text'])
+    return bool(_WIZARD.search(dialog['title']) and not re.search(r'(?i)safety|twinsafe|安全|licen[sc]e|授权|许可|activat|激活|firmware|固件|password|密码|certificate|证书|sign', t))
+
+
 def may_press(dialog, button):
     """Why a button may not be pressed by a program; '' when it may."""
     t = label(button['text'])
@@ -280,12 +341,20 @@ def may_press(dialog, button):
         return '按钮不可用'
     if t in _CANCEL:
         return ''
+    if t in _WIZARD_STEPS and wizard(dialog):
+        return ''
     if t not in _ONLY_OK:
         return '这个按钮代表一个决定，由用户选择'
     if len(dialog['buttons']) != 1:
         return '有多个选择，由用户决定（可以按“取消”）'
     m = _RISKY.search(' '.join([dialog['title']] + dialog['text']))
     return f'内容涉及“{m[0]}”，由用户处理' if m else ''
+
+
+def _kind(cls):
+    """Class of a control; the Windows Forms names (license window) are "WindowsForms10.BUTTON.app.0.…"."""
+    k = cls.lower()
+    return k.split('.')[1] if k.startswith('windowsforms') and '.' in k else k
 
 
 def dialogs(pid):
@@ -301,13 +370,30 @@ def dialogs(pid):
         if r['class'] != '#32770' and not (blocked and r['owned'] and r['enabled'] and r['title']):
             continue
         ctl = [x for x in api.controls(r['hwnd']) if x['visible']]
-        buttons = [x for x in ctl if x['class'].lower() == 'button' and (x['text'] or '').strip()]
-        text = [x['text'].strip() for x in ctl if x['class'].lower() in ('static', 'edit', 'richedit20w', 'richedit50w', 'syslink') and (x['text'] or '').strip()]
-        d = {'hwnd': r['hwnd'], 'title': r['title'][:200], 'text': [t[:2000] for t in text[:30]], 'buttons': buttons, 'readable': bool(text or buttons), 'responsive': r['responsive']}
+        buttons = [x for x in ctl if _kind(x['class']) == 'button' and (x['text'] or '').strip()]
+        text = [x['text'].strip() for x in ctl if _kind(x['class']) in ('static', 'edit', 'richedit20w', 'richedit50w', 'syslink') and (x['text'] or '').strip()]
+        inputs = [x for x in ctl if _kind(x['class']) == 'edit' and x['enabled']]
+        d = {'hwnd': r['hwnd'], 'title': r['title'][:200], 'inputs': inputs, 'text': [t[:2000] for t in text[:30]], 'buttons': buttons, 'readable': bool(text or buttons), 'responsive': r['responsive'], 'blocks': blocked or not main}
         for b in buttons:
             b['not_allowed'] = may_press(d, b)
         out.append(d)
     return out
+
+
+def fill(dialog, texts):
+    for x, t in zip(dialog.get('inputs') or [], texts):
+        if t is not None:
+            _api().fill(x['hwnd'], t)
+
+
+def close(dialog, wait=5.0):
+    api = _api()
+    sent = api.close(dialog['hwnd'])
+    end = time.monotonic() + (wait if sent else 0)
+    while api.exists(dialog['hwnd']) and time.monotonic() < end:
+        time.sleep(0.1)
+    diag.event('dialog_close', title=dialog['title'][:120], sent=sent)
+    return {'sent': sent, 'closed': not api.exists(dialog['hwnd'])}
 
 
 def press(dialog, button, wait=5.0):

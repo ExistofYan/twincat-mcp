@@ -1,5 +1,6 @@
 {
   "offline_mode": true,
+  "tool_list": "short",
   "port": 8001,
   "suggested_client": "192.168.1.20",
   "preferred_server": "192.168.1.10",

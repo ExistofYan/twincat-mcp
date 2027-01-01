@@ -279,7 +279,7 @@ def pretty(xml, indent):
 EVENTS = ('OnMouseClick', 'OnMouseDown', 'OnMouseUp', 'OnMouseEnter', 'OnMouseLeave', 'OnDialogClosed')
 ACTIONS = {
     'open_visu': '切换到画面 visu',
-    'write': '弹出输入框写变量：variable（省略时写元素自己的 text_variable），可给 min/max/title/password，input 为 Numpad 或 Default',
+    'write': '弹出输入框写变量：variable（省略时写元素自己的 text_variable），可给 min/max/password，input 为 Numpad 或 Default；说明文字写在控件的 tooltip',
     'toggle': '取反 BOOL 变量 variable',
     'st': '执行一段 ST 代码 code',
     'language': '切换语言 language',
@@ -315,7 +315,37 @@ def action_xml(a):
 
 def _title(a):
     t = a.get('title')
-    return quoted("'" + str(t).replace("'", '') + "'") if t else '""'
+    return '""' if not t else quoted(str(t).strip() if words_of(t) is None else literal(t))
+
+
+def words_of(t):
+    """The words of a title that is plain text, with or without its quotes; None when it is a variable (with a dot) or a function call."""
+    t = str(t).strip()
+    if re.fullmatch(r"'(\$.|[^'$])*'", t):
+        return t[1:-1].replace("$'", "'").replace('$$', '$')
+    return None if re.fullmatch(r'\w+(\[[^\]]*\])?(\.\w+(\[[^\]]*\])?)+|[A-Za-z_]\w*\(.*\)', t, re.A) else t
+
+
+def _describe(el, spec):
+    """What an input is for belongs into the tooltip of the element; the title of the input box stays empty unless it is a variable."""
+    words, acts = [], []
+    for a in spec['actions']:
+        if a.get('action') == 'write' and a.get('title') and (t := words_of(a['title'])) is not None:
+            words.append(t)
+            a = {k: v for k, v in a.items() if k != 'title'}
+        acts.append(a)
+    spec = dict(spec, actions=acts)
+    if words and not spec.get('tooltip') and not el.get(TIP) and prop(el.type, 'tooltip'):
+        spec['tooltip'] = '；'.join(dict.fromkeys(words))
+    return spec
+
+
+def literal(t):
+    """A text where XAE expects an expression, such as the title of an input box: without the quotes XAE says 无效的表达式配置."""
+    t = str(t)
+    if re.fullmatch(r"'(\$.|[^'$])*'", t):
+        return t
+    return "'" + t.replace('$', '$$').replace("'", "$'") + "'"
 
 
 def ident(s):
@@ -429,9 +459,19 @@ class Element:
 
     def __init__(self, text):
         self.text = text
+        self._seen = self._ids = None
         self._load()
 
+    def last_id(self):
+        """The largest id in the text, with those of parts inside it."""
+        if self._ids is None or self._ids[0] is not self.text:
+            self._ids = self.text, max((int(a or b) for a, b in re.findall(r'<v n="VisualElementId">(\d+)<|"GenElemInst_(\d+)"', self.text)), default=0)
+        return self._ids[1]
+
     def _load(self):
+        if self._seen == self.text:                 # nothing was changed since it was read
+            return
+        self._seen = self.text
         self.root = ET.fromstring(self.text.strip())
         self.f = {x.get('n'): x for x in self.root}
         lst = self.f['VisualElemMemberList'].find('l')
@@ -514,7 +554,7 @@ class Element:
                 a = {'event': ev, 'action': {'ChangeVisuInputAction': 'open_visu', 'InputBoxInputAction': 'write', 'ToggleVarInputAction': 'toggle',
                                              'STSnippetInputAction': 'st', 'ChangeLanguageInputAction': 'language'}.get(t, t)}
                 for src, dst in (('Assign33', 'visu'), ('InputBoxVariable', 'variable'), ('ToggleVariable', 'variable'), ('STSnippet', 'code'),
-                                 ('InputBoxMin', 'min'), ('InputBoxMax', 'max'), ('ChangeLanguage', 'language')):
+                                 ('InputBoxMin', 'min'), ('InputBoxMax', 'max'), ('InputBoxDialogTitle', 'title'), ('ChangeLanguage', 'language')):
                     if d.get(src):
                         a[dst] = d[src]
                 if a['action'] == 'write' and d.get('InputType'):
@@ -590,13 +630,26 @@ class Element:
 _TAG = re.compile(r'<(/?)([a-z]\w*)\b[^<>]*?(/?)>')
 
 
+_SAME = {}
+
+
+def _same(name):
+    if name not in _SAME:
+        _SAME[name] = re.compile(rf'<(/?){name}\b[^<>]*?(/?)>')
+    return _SAME[name]
+
+
 def _end(text, start):
     """End of the XML element that starts at start."""
-    depth = 0
-    for m in _TAG.finditer(text, start):
-        depth += -1 if m[1] else 0 if m[3] else 1
-        if depth == 0:
-            return m.end()
+    m = _TAG.search(text, start)
+    if m and m[3]:
+        return m.end()
+    if m and not m[1]:                                   # only tags of the same name can end it
+        depth = 1
+        for x in _same(m[2]).finditer(text, m.end()):
+            depth += -1 if x[1] else 0 if x[2] else 1
+            if depth == 0:
+                return x.end()
     raise c.ToolError('PARSE_ERROR', '画面文件的 XML 不完整')
 
 
@@ -717,8 +770,7 @@ class Page:
         return max([x + w for x, y, w, h in r], default=0), max([y + h for x, y, w, h in r], default=0)
 
     def next_id(self):
-        ids = [int(x) for e in self.elements for x in re.findall(r'<v n="VisualElementId">(\d+)<', e.text)]
-        ids += [int(x) for e in self.elements for x in re.findall(r'"GenElemInst_(\d+)"', e.text)]
+        ids = [e.last_id() for e in self.elements]
         gen = re.search(r'<v n="UniqueIdGenerator">"(\d+)"', self.head)
         return max(ids + [int(gen[1]) - 1 if gen else 0], default=0) + 1
 
@@ -825,6 +877,8 @@ def apply(page, el, spec, text_id, iface_of):
         if extra:
             raise c.ToolError('UNSUPPORTED', f'元素类型 {t} 只能移动、复制和删除', '其它属性请在 XAE 里修改')
         return move(el, spec)
+    if spec.get('actions'):
+        spec = _describe(el, spec)
     if any(k in spec for k in GEOMETRY):
         _geometry(el, spec)
     for n, v in spec.items():
